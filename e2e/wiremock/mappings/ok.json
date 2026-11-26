@@ -1,0 +1,4 @@
+{
+  "request": {"method": "POST", "url": "/hooks/ok"},
+  "response": {"status": 200}
+}

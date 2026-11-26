@@ -1,0 +1,33 @@
+services:
+  consumer:
+    environment:
+      GATEWAY_MIN_DELAY: "0.1"
+      GATEWAY_MAX_DELAY: "0.3"
+
+  wiremock:
+    image: wiremock/wiremock:3.13.2
+    volumes:
+      - ./e2e/wiremock:/home/wiremock:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8080/__admin/health"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  newman:
+    image: postman/newman:6-alpine
+    profiles: [e2e]
+    depends_on:
+      api:
+        condition: service_healthy
+      wiremock:
+        condition: service_healthy
+    volumes:
+      - ./e2e:/e2e:ro
+    command:
+      - run
+      - /e2e/collection.json
+      - --env-var=baseUrl=http://api:8000
+      - --env-var=apiKey=${API_KEY:-dev-secret}
+      - --env-var=wiremock=http://wiremock:8080
+      - --env-var=rabbit=http://rabbitmq:15672

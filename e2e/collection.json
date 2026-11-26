@@ -1,0 +1,254 @@
+{
+  "info": {
+    "name": "payments e2e",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "exec": [
+          "// Names drive the checks: \"<status> ...\" asserts that status, \"create ...\" must be accepted as pending, names in `until` repeat until true.",
+          "const until = {",
+          "  'wait until payment is final': (r) => ['succeeded', 'failed'].includes(r.status),",
+          "  'wait until webhook is delivered once': (r) => r.count === 1,",
+          "  'wait until webhook is attempted 3 times': (r) => r.count === 3,",
+          "  'wait until payment is dead-lettered': (r) => r.messages >= 1,",
+          "};",
+          "const name = pm.info.requestName;",
+          "const status = parseInt(name);",
+          "if (status) pm.test(name, () => pm.response.to.have.status(status));",
+          "if (name.startsWith('create')) {",
+          "  const payment = pm.response.json();",
+          "  pm.test(name, () => {",
+          "    pm.response.to.have.status(202);",
+          "    pm.expect(payment.status).to.eql('pending');",
+          "  });",
+          "  pm.collectionVariables.set('payment_id', payment.payment_id);",
+          "}",
+          "if (name in until) {",
+          "  const attempt = Number(pm.variables.get('attempt') ?? 0) + 1;",
+          "  const ready = until[name](pm.response.json());",
+          "  if (ready || attempt === 40) {",
+          "    pm.variables.unset('attempt');",
+          "    pm.test(name, () => pm.expect(ready, `gave up after ${attempt} attempts`).to.be.true);",
+          "  } else {",
+          "    pm.variables.set('attempt', attempt);",
+          "    setTimeout(() => pm.execution.setNextRequest(pm.info.requestId), 500);",
+          "  }",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "200 reset wiremock",
+      "request": {"method": "POST", "url": "{{wiremock}}/__admin/reset"}
+    },
+    {
+      "name": "401 missing api key",
+      "request": {"method": "GET", "url": "{{baseUrl}}/api/v1/payments/{{$guid}}"}
+    },
+    {
+      "name": "422 amount must be positive",
+      "request": {
+        "method": "POST",
+        "header": [
+          {"key": "X-API-Key", "value": "{{apiKey}}"},
+          {"key": "Idempotency-Key", "value": "{{$guid}}"}
+        ],
+        "url": "{{baseUrl}}/api/v1/payments",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"amount\": \"0\", \"currency\": \"USD\", \"description\": \"e2e\", \"webhook_url\": \"{{wiremock}}/hooks/ok\"}",
+          "options": {"raw": {"language": "json"}}
+        }
+      }
+    },
+    {
+      "name": "404 unknown payment",
+      "request": {
+        "method": "GET",
+        "header": [{"key": "X-API-Key", "value": "{{apiKey}}"}],
+        "url": "{{baseUrl}}/api/v1/payments/{{$guid}}"
+      }
+    },
+    {
+      "name": "create payment for /hooks/ok",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {"exec": ["pm.collectionVariables.set('key', pm.variables.replaceIn('{{$guid}}'));"]}
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {"key": "X-API-Key", "value": "{{apiKey}}"},
+          {"key": "Idempotency-Key", "value": "{{key}}"}
+        ],
+        "url": "{{baseUrl}}/api/v1/payments",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"amount\": \"10.00\", \"currency\": \"USD\", \"description\": \"e2e\", \"webhook_url\": \"{{wiremock}}/hooks/ok\"}",
+          "options": {"raw": {"language": "json"}}
+        }
+      }
+    },
+    {
+      "name": "202 replay returns the same payment",
+      "event": [
+        {
+          "listen": "test",
+          "script": {"exec": ["pm.test('same payment_id', () => pm.expect(pm.response.json().payment_id).to.eql(pm.collectionVariables.get('payment_id')));"]}
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {"key": "X-API-Key", "value": "{{apiKey}}"},
+          {"key": "Idempotency-Key", "value": "{{key}}"}
+        ],
+        "url": "{{baseUrl}}/api/v1/payments",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"amount\": \"10.00\", \"currency\": \"USD\", \"description\": \"e2e\", \"webhook_url\": \"{{wiremock}}/hooks/ok\"}",
+          "options": {"raw": {"language": "json"}}
+        }
+      }
+    },
+    {
+      "name": "409 same key with another body",
+      "request": {
+        "method": "POST",
+        "header": [
+          {"key": "X-API-Key", "value": "{{apiKey}}"},
+          {"key": "Idempotency-Key", "value": "{{key}}"}
+        ],
+        "url": "{{baseUrl}}/api/v1/payments",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"amount\": \"20.00\", \"currency\": \"USD\", \"description\": \"e2e\", \"webhook_url\": \"{{wiremock}}/hooks/ok\"}",
+          "options": {"raw": {"language": "json"}}
+        }
+      }
+    },
+    {
+      "name": "wait until payment is final",
+      "request": {
+        "method": "GET",
+        "header": [{"key": "X-API-Key", "value": "{{apiKey}}"}],
+        "url": "{{baseUrl}}/api/v1/payments/{{payment_id}}"
+      }
+    },
+    {
+      "name": "wait until webhook is delivered once",
+      "request": {
+        "method": "POST",
+        "url": "{{wiremock}}/__admin/requests/count",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"method\": \"POST\", \"url\": \"/hooks/ok\", \"bodyPatterns\": [{\"matchesJsonPath\": {\"expression\": \"$.payment_id\", \"equalTo\": \"{{payment_id}}\"}}]}",
+          "options": {"raw": {"language": "json"}}
+        }
+      }
+    },
+    {
+      "name": "create payment for /hooks/flaky",
+      "request": {
+        "method": "POST",
+        "header": [
+          {"key": "X-API-Key", "value": "{{apiKey}}"},
+          {"key": "Idempotency-Key", "value": "{{$guid}}"}
+        ],
+        "url": "{{baseUrl}}/api/v1/payments",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"amount\": \"10.00\", \"currency\": \"USD\", \"description\": \"e2e\", \"webhook_url\": \"{{wiremock}}/hooks/flaky\"}",
+          "options": {"raw": {"language": "json"}}
+        }
+      }
+    },
+    {
+      "name": "wait until payment is final",
+      "request": {
+        "method": "GET",
+        "header": [{"key": "X-API-Key", "value": "{{apiKey}}"}],
+        "url": "{{baseUrl}}/api/v1/payments/{{payment_id}}"
+      }
+    },
+    {
+      "name": "wait until webhook is attempted 3 times",
+      "request": {
+        "method": "POST",
+        "url": "{{wiremock}}/__admin/requests/count",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"method\": \"POST\", \"url\": \"/hooks/flaky\", \"bodyPatterns\": [{\"matchesJsonPath\": {\"expression\": \"$.payment_id\", \"equalTo\": \"{{payment_id}}\"}}]}",
+          "options": {"raw": {"language": "json"}}
+        }
+      }
+    },
+    {
+      "name": "204 purge dead letter queue",
+      "request": {
+        "method": "DELETE",
+        "auth": {"type": "basic", "basic": [{"key": "username", "value": "guest"}, {"key": "password", "value": "guest"}]},
+        "url": "{{rabbit}}/api/queues/%2F/payments.dlq/contents"
+      }
+    },
+    {
+      "name": "create payment for /hooks/down",
+      "request": {
+        "method": "POST",
+        "header": [
+          {"key": "X-API-Key", "value": "{{apiKey}}"},
+          {"key": "Idempotency-Key", "value": "{{$guid}}"}
+        ],
+        "url": "{{baseUrl}}/api/v1/payments",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"amount\": \"10.00\", \"currency\": \"USD\", \"description\": \"e2e\", \"webhook_url\": \"{{wiremock}}/hooks/down\"}",
+          "options": {"raw": {"language": "json"}}
+        }
+      }
+    },
+    {
+      "name": "wait until payment is final",
+      "request": {
+        "method": "GET",
+        "header": [{"key": "X-API-Key", "value": "{{apiKey}}"}],
+        "url": "{{baseUrl}}/api/v1/payments/{{payment_id}}"
+      }
+    },
+    {
+      "name": "wait until webhook is attempted 3 times",
+      "request": {
+        "method": "POST",
+        "url": "{{wiremock}}/__admin/requests/count",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"method\": \"POST\", \"url\": \"/hooks/down\", \"bodyPatterns\": [{\"matchesJsonPath\": {\"expression\": \"$.payment_id\", \"equalTo\": \"{{payment_id}}\"}}]}",
+          "options": {"raw": {"language": "json"}}
+        }
+      }
+    },
+    {
+      "name": "wait until payment is dead-lettered",
+      "request": {
+        "method": "GET",
+        "auth": {"type": "basic", "basic": [{"key": "username", "value": "guest"}, {"key": "password", "value": "guest"}]},
+        "url": "{{rabbit}}/api/queues/%2F/payments.dlq"
+      }
+    },
+    {
+      "name": "wait until payment is final",
+      "request": {
+        "method": "GET",
+        "header": [{"key": "X-API-Key", "value": "{{apiKey}}"}],
+        "url": "{{baseUrl}}/api/v1/payments/{{payment_id}}"
+      }
+    }
+  ]
+}

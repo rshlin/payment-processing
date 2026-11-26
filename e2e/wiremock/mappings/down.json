@@ -1,0 +1,4 @@
+{
+  "request": {"method": "POST", "url": "/hooks/down"},
+  "response": {"status": 500}
+}

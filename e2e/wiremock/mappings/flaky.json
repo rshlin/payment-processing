@@ -1,0 +1,24 @@
+{
+  "mappings": [
+    {
+      "scenarioName": "flaky",
+      "requiredScenarioState": "Started",
+      "newScenarioState": "second-failure",
+      "request": {"method": "POST", "url": "/hooks/flaky"},
+      "response": {"status": 500}
+    },
+    {
+      "scenarioName": "flaky",
+      "requiredScenarioState": "second-failure",
+      "newScenarioState": "recovered",
+      "request": {"method": "POST", "url": "/hooks/flaky"},
+      "response": {"status": 500}
+    },
+    {
+      "scenarioName": "flaky",
+      "requiredScenarioState": "recovered",
+      "request": {"method": "POST", "url": "/hooks/flaky"},
+      "response": {"status": 200}
+    }
+  ]
+}

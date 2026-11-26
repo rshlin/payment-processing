@@ -1,3 +1,10 @@
+x-app: &app
+  image: payment-processing
+  environment:
+    DATABASE_URL: postgresql+asyncpg://payments:payments@postgres:5432/payments
+    RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+    API_KEY: ${API_KEY:-dev-secret}
+
 services:
   postgres:
     image: postgres:17-alpine
@@ -23,3 +30,44 @@ services:
       interval: 5s
       timeout: 10s
       retries: 30
+
+  migrate:
+    <<: *app
+    build: .
+    command: alembic upgrade head
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *app
+    command: uvicorn payments.entrypoints.api:app --factory --host 0.0.0.0
+    ports:
+      - "${API_PORT:-8000}:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  relay:
+    <<: *app
+    command: python -m payments.entrypoints.relay
+    init: true
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  consumer:
+    <<: *app
+    command: python -m payments.entrypoints.consumer
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
