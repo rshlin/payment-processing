@@ -1,0 +1,236 @@
+# Payment Processing Service
+
+Асинхронный сервис обработки платежей: HTTP API принимает платёж, отдельные процессы через outbox и RabbitMQ эмулируют платёжный шлюз и уведомляют клиента webhook-ом.
+
+Стек: Python 3.13, FastAPI, PostgreSQL (SQLAlchemy async, Alembic), RabbitMQ (FastStream), uv.
+
+## Архитектура
+
+```
+entrypoints      api | relay | consumer       сборка зависимостей, единственное место, где всё связывается
+    │
+api              FastAPI-роуты (генерируются из openapi.yaml)  ┐ не импортируют друг друга
+infrastructure   SQLAlchemy, FastStream, httpx, Settings       ┘
+    │
+application      use cases и порты: CreatePayment, GetPayment, ProcessPayment
+    │
+domain           Payment, Money, статусы (только stdlib)
+```
+
+Направление зависимостей проверяет `import-linter` (`make lint`). `domain` и `application` не знают про Settings и фреймворки.
+
+Три процесса (общий образ, разные команды) плюс одноразовая миграция:
+
+| Сервис     | Команда                                          | Роль                                              |
+| ---------- | ------------------------------------------------ | ------------------------------------------------- |
+| `api`      | `uvicorn payments.entrypoints.api:app --factory` | приём и чтение платежей                           |
+| `relay`    | `python -m payments.entrypoints.relay`           | outbox → RabbitMQ                                 |
+| `consumer` | `python -m payments.entrypoints.consumer`        | шлюз, итоговый статус, webhook, retry и DLQ       |
+| `migrate`  | `alembic upgrade head`                           | схема БД, выполняется до запуска остальных        |
+
+## Поток обработки
+
+```mermaid
+sequenceDiagram
+    participant C as Клиент
+    participant A as api
+    participant DB as Postgres
+    participant R as relay
+    participant MQ as RabbitMQ
+    participant W as consumer
+    C->>A: POST /api/v1/payments (Idempotency-Key)
+    A->>DB: payment + outbox в одной транзакции
+    A-->>C: 202 {payment_id, status: pending}
+    R->>DB: SELECT ... FOR UPDATE SKIP LOCKED
+    R->>MQ: payments.new, ждёт publisher confirm
+    R->>DB: published_at = now()
+    MQ->>W: {"payment_id": ...}, x-attempt
+    W->>W: шлюз 2-5 с, 90% succeeded
+    W->>DB: pending → succeeded | failed
+    W->>C: POST webhook_url
+```
+
+Отказ шлюза (10% `failed`) — бизнес-результат, а не ошибка: статус фиксируется и уходит в webhook. Повторяются только исключения (webhook недоступен, ошибка БД и т.п.).
+
+### Retry и DLQ
+
+Прямой exchange `payments`, все очереди durable. Всего `MAX_ATTEMPTS=3` попытки, между ними задержки 1 с и 2 с (`RETRY_BASE_DELAY * 2^(n-1)`), далее `payments.dlq`:
+
+```
+relay ─▶ payments.new ─▶ consumer
+              ▲             │ исключение на попытке n  (заголовок x-attempt = n+1)
+              │             ├─ n=1 ─▶ payments.retry.1 (TTL 1 с) ┐
+              │             ├─ n=2 ─▶ payments.retry.2 (TTL 2 с) ┤ по истечении TTL dead-letter
+              └─────────────┘                                    ┘ возвращает сообщение в payments.new
+                            └─ n=3 ─▶ payments.dlq
+payments.new ── reject консьюмером ──▶ payments.dlq   (страховка: DLX очереди)
+```
+
+## Гарантии
+
+- **Идемпотентность создания.** `Idempotency-Key` уникален в БД, вставка `INSERT ... ON CONFLICT DO NOTHING`. Тот же ключ и то же тело — тот же платёж, `202` с прежним `payment_id`. Тот же ключ и другое тело — `409`. Тело сравнивается по отпечатку (sha256 канонического JSON), поэтому `"100"` и `"100.00"` или другой порядок ключей в `metadata` — это повтор, а не конфликт.
+- **Атомарность outbox.** Платёж и событие `payment.created` пишутся в одной транзакции. Платёж без события и событие без платежа невозможны.
+- **Relay.** `FOR UPDATE SKIP LOCKED` позволяет запускать несколько relay параллельно. Строка помечается `published_at` только после подтверждения брокера, так что при падении между публикацией и коммитом сообщение уйдёт повторно.
+- **At-least-once.** Публикация в очередь и webhook доставляются минимум один раз, возможны дубликаты. Получатель webhook обязан дедуплицировать по `payment_id`.
+- **Идемпотентность consumer.** Шлюз вызывается только для платежа в статусе `pending`, итог пишется условным `UPDATE ... WHERE status = 'pending'`. При повторной доставке сообщения платёж с финальным статусом не списывается заново, статус не меняется, webhook отправляется ещё раз.
+- **Недоступный webhook.** Статус платежа остаётся финальным; после ровно `MAX_ATTEMPTS` попыток сообщение попадает в `payments.dlq`.
+
+Webhook — `POST webhook_url` с телом `{"payment_id", "status", "amount", "currency", "processed_at"}`; успехом считается ответ `2xx` за `WEBHOOK_TIMEOUT`.
+
+## Конфигурация
+
+Переменные окружения читает единственный класс `Settings`; локально можно положить их в `.env` (`cp .env.example .env`). В Docker Compose заданы только обязательные переменные, остальные берутся по умолчанию; `API_KEY` можно переопределить через окружение или `.env` рядом с compose-файлом.
+
+| Переменная              | По умолчанию | Описание                                                  |
+| ----------------------- | ------------ | --------------------------------------------------------- |
+| `DATABASE_URL`          | обязательна  | `postgresql+asyncpg://user:pass@host:port/db`             |
+| `RABBITMQ_URL`          | обязательна  | `amqp://user:pass@host:port/`                             |
+| `API_KEY`               | обязательна  | значение заголовка `X-API-Key`                            |
+| `OUTBOX_POLL_INTERVAL`  | `0.5`        | пауза relay при пустом outbox, с                          |
+| `OUTBOX_BATCH_SIZE`     | `100`        | строк outbox за один проход relay                         |
+| `MAX_ATTEMPTS`          | `3`          | всего попыток обработки, затем `payments.dlq` (минимум 1) |
+| `RETRY_BASE_DELAY`      | `1.0`        | задержка `payments.retry.n` = `base * 2^(n-1)`, с         |
+| `GATEWAY_MIN_DELAY`     | `2.0`        | нижняя граница задержки эмулятора шлюза, с                |
+| `GATEWAY_MAX_DELAY`     | `5.0`        | верхняя граница, с                                        |
+| `GATEWAY_SUCCESS_RATE`  | `0.9`        | доля успешных платежей, от 0 до 1                         |
+| `WEBHOOK_TIMEOUT`       | `5.0`        | таймаут запроса webhook, с                                |
+
+Порты на хосте (переопределяются переменными окружения): `API_PORT=8000`, `POSTGRES_PORT=55432`, `RABBITMQ_PORT=5672`, `RABBITMQ_MGMT_PORT=15672`.
+
+## Быстрый старт
+
+Нужен Docker (проект проверялся на OrbStack) и [uv](https://docs.astral.sh/uv/) для разработки.
+
+```bash
+make up      # собирает образ и поднимает postgres, rabbitmq, migrate, api, relay, consumer
+```
+
+API: `http://localhost:8000`, ключ по умолчанию `dev-secret`. RabbitMQ Management: `http://localhost:15672` (`guest` / `guest`).
+
+`webhook_url` должен быть доступен из контейнера `consumer`. Для проверки поднимите приёмник на хосте (в отдельном терминале), контейнеры видят хост как `host.docker.internal`:
+
+```bash
+python3 - <<'EOF'
+import http.server
+
+
+class Hook(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        print(self.rfile.read(int(self.headers["Content-Length"])).decode(), flush=True)
+        self.send_response(200)
+        self.end_headers()
+
+
+http.server.HTTPServer(("", 9000), Hook).serve_forever()
+EOF
+```
+
+### Создать платёж
+
+```bash
+curl -sS -i -X POST http://localhost:8000/api/v1/payments \
+  -H 'X-API-Key: dev-secret' \
+  -H 'Idempotency-Key: order-1001' \
+  -H 'Content-Type: application/json' \
+  -d '{"amount": "100.50", "currency": "RUB", "description": "Order #1001", "metadata": {"order_id": "1001"}, "webhook_url": "http://host.docker.internal:9000/hook"}'
+```
+
+```
+HTTP/1.1 202 Accepted
+...
+{"payment_id":"3f433fc9-8045-43bf-8d9b-fb394e06fd65","status":"pending","created_at":"2026-11-26T15:31:15.649750Z"}
+```
+
+Тот же запрос с тем же `Idempotency-Key` вернёт `202` с тем же `payment_id` и текущим статусом (в том числе при `"amount": "100.5"`). Другое тело с этим ключом:
+
+```
+HTTP/1.1 409 Conflict
+...
+{"detail":"idempotency key was used with a different request body"}
+```
+
+### Получить платёж
+
+Подставьте `payment_id` из ответа:
+
+```bash
+curl -sS http://localhost:8000/api/v1/payments/<payment_id> -H 'X-API-Key: dev-secret'
+```
+
+Через несколько секунд (задержка шлюза 2–5 с) статус станет финальным:
+
+```json
+{"payment_id":"3f433fc9-8045-43bf-8d9b-fb394e06fd65","amount":"100.50","currency":"RUB","description":"Order #1001","metadata":{"order_id":"1001"},"status":"succeeded","webhook_url":"http://host.docker.internal:9000/hook","created_at":"2026-11-26T15:31:15.649750Z","processed_at":"2026-11-26T15:31:20.192075Z"}
+```
+
+Приёмник при этом напечатает webhook:
+
+```json
+{"payment_id": "3f433fc9-8045-43bf-8d9b-fb394e06fd65", "status": "succeeded", "amount": "100.50", "currency": "RUB", "processed_at": "2026-11-26T15:31:20.192075+00:00"}
+```
+
+### Ошибки
+
+| Код   | Когда                                                                                              |
+| ----- | -------------------------------------------------------------------------------------------------- |
+| `401` | нет или неверный `X-API-Key`: `{"detail": "Invalid API key"}`                                      |
+| `404` | неизвестный платёж: `{"detail": "payment <id> not found"}`                                         |
+| `409` | `Idempotency-Key` уже использован с другим телом                                                   |
+| `422` | ошибка валидации: стандартное тело FastAPI (`detail` — список), либо доменная ошибка (`detail` — строка) |
+
+Сумма — строка, строго больше нуля, не более двух знаков после точки: `"0"` даёт `422` с `{"detail": "amount must be positive with at most 2 decimal places"}`, `"1.234"` — `422` со стандартным телом валидации. Допустимые валюты: `RUB`, `USD`, `EUR`. Статусы: `pending`, `succeeded`, `failed`.
+
+### Недоступный webhook и DLQ
+
+Платёж с `webhook_url`, на который никто не отвечает (`http://host.docker.internal:9999/hook`), получит финальный статус, а сообщение через ~10 секунд окажется в `payments.dlq`:
+
+```bash
+docker compose exec rabbitmq rabbitmqctl list_queues -q name messages
+```
+
+```
+payments.dlq	1
+payments.new	0
+payments.retry.1	0
+payments.retry.2	0
+```
+
+### Остановка
+
+```bash
+make down    # docker compose down -v: удаляет контейнеры и тома, то есть данные Postgres и RabbitMQ
+```
+
+## Разработка
+
+```bash
+cp .env.example .env
+make install     # uv sync
+make fmt         # ruff: исправления и форматирование
+make lint        # ruff, mypy --strict, import-linter, проверка комментариев
+make test        # unit-тесты, инфраструктура не нужна
+make infra       # только postgres и rabbitmq с опубликованными портами
+make test-int    # применяет миграции и запускает интеграционные тесты
+make e2e         # весь стек с WireMock и newman
+```
+
+`make test-int` пропустит тесты (код выхода 5), если `DATABASE_URL` не экспортирована в оболочке: файл `.env` читает только `Settings`, не pytest. Нужны `make infra` и экспорт переменных:
+
+```bash
+export $(grep -v '^#' .env | xargs)
+make infra
+make test-int
+```
+
+`make migrate` применяет миграции к БД из `DATABASE_URL` (нужен полный набор обязательных переменных, `.env` подойдёт).
+
+`make e2e` поднимает стек с уменьшенной задержкой шлюза (0.1–0.3 с) и WireMock в роли webhook-получателя, затем прогоняет коллекцию newman: `401`, `422`, `404`, идемпотентный повтор и `409`, webhook с одной успешной доставкой, webhook с двумя сбоями и успехом на третьей попытке, постоянно недоступный webhook (ровно `MAX_ATTEMPTS` попыток и сообщение в `payments.dlq`). После прогона `make down` останавливает всё.
+
+## Spec-first
+
+Контракт — `openapi.yaml`, роуты и модели в `src/payments/api/generated` генерируются, руками не правятся.
+
+1. Измените `openapi.yaml`.
+2. `make gen` — перегенерирует код (fastapi-codegen, шаблоны в `codegen/`).
+3. Реализуйте изменения в `src/payments/api/handlers.py`.
+4. `make check-gen` заново генерирует код и падает, если появился diff в `src/payments/api/generated`: закоммитьте результат `make gen`.
