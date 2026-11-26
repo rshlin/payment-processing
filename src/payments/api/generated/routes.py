@@ -27,7 +27,6 @@ def build_router(api: PaymentsApi) -> APIRouter:
         responses={
             "401": {"model": Error},
             "409": {"model": Error},
-            "422": {"model": Error},
         },
     )
     async def create_payment(
