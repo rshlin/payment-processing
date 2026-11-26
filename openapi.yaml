@@ -136,7 +136,6 @@ components:
           $ref: "#/components/schemas/PaymentStatus"
         webhook_url:
           type: string
-          format: uri
         created_at:
           type: string
           format: date-time

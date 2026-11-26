@@ -7,7 +7,7 @@ from enum import StrEnum
 from typing import Annotated, Any, Dict, Optional
 from uuid import UUID
 
-from pydantic import AnyUrl, AwareDatetime, BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field
 
 
 class Currency(StrEnum):
@@ -43,7 +43,7 @@ class PaymentDetails(BaseModel):
     description: str
     metadata: Dict[str, Any]
     status: PaymentStatus
-    webhook_url: AnyUrl
+    webhook_url: str
     created_at: AwareDatetime
     processed_at: Optional[AwareDatetime]
 
