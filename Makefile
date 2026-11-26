@@ -20,7 +20,7 @@ test:
 infra:
 	docker compose up -d --wait postgres rabbitmq
 
-test-int:
+test-int: migrate
 	uv run pytest tests/integration
 
 migrate:

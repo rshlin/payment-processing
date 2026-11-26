@@ -3,18 +3,13 @@ from collections.abc import AsyncIterator
 
 import pytest
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-
-from payments.infrastructure.db.engine import make_session_factory
-from payments.infrastructure.db.tables import metadata
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 
 @pytest.fixture
 async def session_factory() -> AsyncIterator[async_sessionmaker[AsyncSession]]:
-    factory = make_session_factory(os.environ["DATABASE_URL"])
-    engine = factory.kw["bind"]
+    engine = create_async_engine(os.environ["DATABASE_URL"])
     async with engine.begin() as connection:
-        await connection.run_sync(metadata.create_all)
         await connection.execute(text("TRUNCATE payments, outbox"))
-    yield factory
+    yield async_sessionmaker(engine)
     await engine.dispose()
