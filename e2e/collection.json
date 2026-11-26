@@ -13,7 +13,7 @@
           "  'wait until payment is final': (r) => ['succeeded', 'failed'].includes(r.status),",
           "  'wait until webhook is delivered once': (r) => r.count === 1,",
           "  'wait until webhook is attempted 3 times': (r) => r.count === 3,",
-          "  'wait until payment is dead-lettered': (r) => r.messages >= 1,",
+          "  'wait until payment is dead-lettered': (r) => r.some((m) => m.payload.includes(pm.collectionVariables.get('payment_id'))),",
           "};",
           "const name = pm.info.requestName;",
           "const status = parseInt(name);",
@@ -223,7 +223,26 @@
       }
     },
     {
-      "name": "wait until webhook is attempted 3 times",
+      "name": "wait until payment is dead-lettered",
+      "request": {
+        "method": "POST",
+        "auth": {"type": "basic", "basic": [{"key": "username", "value": "guest"}, {"key": "password", "value": "guest"}]},
+        "url": "{{rabbit}}/api/queues/%2F/payments.dlq/get",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"count\": 10, \"ackmode\": \"ack_requeue_true\", \"encoding\": \"auto\"}",
+          "options": {"raw": {"language": "json"}}
+        }
+      }
+    },
+    {
+      "name": "200 webhook was attempted exactly 3 times",
+      "event": [
+        {
+          "listen": "test",
+          "script": {"exec": ["pm.test('count is 3', () => pm.expect(pm.response.json().count).to.eql(3));"]}
+        }
+      ],
       "request": {
         "method": "POST",
         "url": "{{wiremock}}/__admin/requests/count",
@@ -232,14 +251,6 @@
           "raw": "{\"method\": \"POST\", \"url\": \"/hooks/down\", \"bodyPatterns\": [{\"matchesJsonPath\": {\"expression\": \"$.payment_id\", \"equalTo\": \"{{payment_id}}\"}}]}",
           "options": {"raw": {"language": "json"}}
         }
-      }
-    },
-    {
-      "name": "wait until payment is dead-lettered",
-      "request": {
-        "method": "GET",
-        "auth": {"type": "basic", "basic": [{"key": "username", "value": "guest"}, {"key": "password", "value": "guest"}]},
-        "url": "{{rabbit}}/api/queues/%2F/payments.dlq"
       }
     },
     {
