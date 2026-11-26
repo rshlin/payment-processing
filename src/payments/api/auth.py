@@ -4,7 +4,7 @@ from collections.abc import Awaitable, Callable
 from fastapi import HTTPException, Security
 from fastapi.security import APIKeyHeader
 
-_api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
+_api_key_header = APIKeyHeader(name="X-API-Key", scheme_name="ApiKey", auto_error=False)
 
 
 def api_key_guard(expected: str) -> Callable[..., Awaitable[None]]:

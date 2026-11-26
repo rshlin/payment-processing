@@ -7,10 +7,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.sql import Select
 
 from payments.application.use_cases import CreatePayment, CreatePaymentCommand
-from payments.domain import Currency, Money, Payment
+from payments.domain import Currency
 from payments.infrastructure.db.tables import outbox, payments
 from payments.infrastructure.db.uow import SqlUnitOfWork
-from tests.fakes import fixed_clock
+from tests.fakes import fixed_clock, new_payment
 
 COMMAND = CreatePaymentCommand(
     idempotency_key="key-1",
@@ -20,18 +20,6 @@ COMMAND = CreatePaymentCommand(
     metadata={"order": 42},
     webhook_url="https://example.com/hook",
 )
-
-
-def new_payment() -> Payment:
-    return Payment.create(
-        money=Money(COMMAND.amount, COMMAND.currency),
-        description=COMMAND.description,
-        metadata=COMMAND.metadata,
-        idempotency_key=COMMAND.idempotency_key,
-        request_hash="0" * 64,
-        webhook_url=COMMAND.webhook_url,
-        now=fixed_clock(),
-    )
 
 
 async def count(session_factory: async_sessionmaker[AsyncSession], query: Select[int]) -> int:

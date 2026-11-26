@@ -9,8 +9,8 @@
 ```
 entrypoints      api | relay | consumer       сборка зависимостей, единственное место, где всё связывается
     │
-api              FastAPI-роуты (генерируются из openapi.yaml)  ┐ не импортируют друг друга
-infrastructure   SQLAlchemy, FastStream, httpx, Settings       ┘
+api              FastAPI: generated/ из openapi.yaml + handlers, auth, app  ┐ не импортируют друг друга
+infrastructure   SQLAlchemy, FastStream, httpx, Settings                    ┘
     │
 application      use cases и порты: CreatePayment, GetPayment, ProcessPayment
     │
@@ -213,6 +213,8 @@ make infra       # только postgres и rabbitmq с опубликованн
 make test-int    # применяет миграции и запускает интеграционные тесты
 make e2e         # весь стек с WireMock и newman
 ```
+
+`make test-int` очищает таблицы `payments` и `outbox` в той же локальной БД, что использует `make up`: остановите стек или смиритесь с потерей данных.
 
 `make migrate` и `make test-int` читают подключение из `.env` через `Settings`, поэтому нужен полный набор обязательных переменных; `make test-int` перед тестами применяет миграции и требует запущенной `make infra`.
 

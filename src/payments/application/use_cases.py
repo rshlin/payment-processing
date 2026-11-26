@@ -25,9 +25,9 @@ class CreatePaymentCommand:
     webhook_url: str
 
 
-def fingerprint(cmd: CreatePaymentCommand) -> str:
+def fingerprint(cmd: CreatePaymentCommand, money: Money) -> str:
     body = {
-        "amount": str(Money(cmd.amount, cmd.currency).amount),
+        "amount": str(money.amount),
         "currency": cmd.currency.value,
         "description": cmd.description,
         "metadata": cmd.metadata,
@@ -51,12 +51,13 @@ class CreatePayment:
     clock: Clock
 
     async def __call__(self, cmd: CreatePaymentCommand) -> Payment:
+        money = Money(cmd.amount, cmd.currency)
         payment = Payment.create(
-            money=Money(cmd.amount, cmd.currency),
+            money=money,
             description=cmd.description,
             metadata=cmd.metadata,
             idempotency_key=cmd.idempotency_key,
-            request_hash=fingerprint(cmd),
+            request_hash=fingerprint(cmd, money),
             webhook_url=cmd.webhook_url,
             now=self.clock(),
         )

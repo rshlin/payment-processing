@@ -1,16 +1,29 @@
 from copy import deepcopy
 from dataclasses import replace
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Self
 from uuid import UUID
 
-from payments.domain import Payment, PaymentCreated, PaymentStatus
+from payments.domain import Currency, Money, Payment, PaymentCreated, PaymentStatus
 
 NOW = datetime(2026, 11, 26, 12, 0, tzinfo=UTC)
 
 
 def fixed_clock() -> datetime:
     return NOW
+
+
+def new_payment() -> Payment:
+    return Payment.create(
+        money=Money(Decimal("100"), Currency.RUB),
+        description="order",
+        metadata={},
+        idempotency_key="key",
+        request_hash="0" * 64,
+        webhook_url="https://example.com/hook",
+        now=NOW,
+    )
 
 
 def _snapshot(payment: Payment) -> Payment:

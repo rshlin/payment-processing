@@ -22,7 +22,7 @@ class PaymentHandlers:
                 currency=Currency(body.currency),
                 description=body.description,
                 metadata=body.metadata,
-                webhook_url=str(body.webhook_url),
+                webhook_url=body.webhook_url,
             )
         )
         return PaymentAccepted(

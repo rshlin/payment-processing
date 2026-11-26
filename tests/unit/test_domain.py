@@ -1,4 +1,3 @@
-from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
@@ -8,24 +7,10 @@ from payments.domain import (
     InvalidAmount,
     InvalidTransition,
     Money,
-    Payment,
     PaymentCreated,
     PaymentStatus,
 )
-
-NOW = datetime(2026, 11, 26, 12, 0, tzinfo=UTC)
-
-
-def new_payment() -> Payment:
-    return Payment.create(
-        money=Money(Decimal("100"), Currency.RUB),
-        description="order",
-        metadata={},
-        idempotency_key="key",
-        request_hash="hash",
-        webhook_url="https://example.com/hook",
-        now=NOW,
-    )
+from tests.fakes import NOW, new_payment
 
 
 def test_money_quantizes_to_cents() -> None:

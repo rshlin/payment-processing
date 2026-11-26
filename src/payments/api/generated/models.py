@@ -27,7 +27,7 @@ class CreatePaymentRequest(BaseModel):
     currency: Currency
     description: Annotated[str, Field(max_length=255)]
     metadata: Dict[str, Any] = {}
-    webhook_url: AnyUrl
+    webhook_url: Annotated[str, Field(pattern="^https?://\\S+$")]
 
 
 class PaymentAccepted(BaseModel):
