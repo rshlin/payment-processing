@@ -1,0 +1,45 @@
+from collections.abc import Callable
+from datetime import datetime
+from types import TracebackType
+from typing import Protocol, Self
+from uuid import UUID
+
+from payments.domain import Payment
+
+
+class PaymentRepository(Protocol):
+    async def add(self, payment: Payment) -> bool: ...
+
+    async def get(self, payment_id: UUID) -> Payment | None: ...
+
+    async def get_by_idempotency_key(self, key: str) -> Payment | None: ...
+
+    async def save_outcome(self, payment: Payment) -> bool: ...
+
+
+class UnitOfWork(Protocol):
+    @property
+    def payments(self) -> PaymentRepository: ...
+
+    async def __aenter__(self) -> Self: ...
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None: ...
+
+    async def commit(self) -> None: ...
+
+
+UnitOfWorkFactory = Callable[[], UnitOfWork]
+Clock = Callable[[], datetime]
+
+
+class PaymentGateway(Protocol):
+    async def charge(self, payment: Payment) -> bool: ...
+
+
+class WebhookNotifier(Protocol):
+    async def notify(self, payment: Payment) -> None: ...
