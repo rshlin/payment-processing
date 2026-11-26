@@ -1,0 +1,52 @@
+{#- Renders PaymentsApi and build_router; supports path and required header parameters plus a JSON body. -#}
+from typing import Annotated, Protocol
+
+from fastapi import APIRouter
+
+{{ imports }}
+
+{% macro params(op, annotated) -%}
+    {%- for p in op.parameters -%}
+        {{ p.name | lower | replace('-', '_') }}: {% if annotated and p['in'] == 'header' -%}
+            Annotated[{{ op.arguments_list[loop.index0].resolved_type_hint }}, Header(alias='{{ p.name }}'
+            {%- if p.schema.minLength is defined %}, min_length={{ p.schema.minLength }}{% endif %}
+            {%- if p.schema.maxLength is defined %}, max_length={{ p.schema.maxLength }}{% endif %})]
+        {%- else -%}
+            {{ op.arguments_list[loop.index0].resolved_type_hint }}
+        {%- endif -%}
+        {%- if not loop.last %}, {% endif -%}
+    {%- endfor -%}
+    {%- set body = op.arguments_list[op.parameters | length:] | first -%}
+    {%- if body %}{% if op.parameters %}, {% endif %}{{ body.name }}: {{ body.resolved_type_hint }}{% endif -%}
+{%- endmacro %}
+
+{%- macro call(op) -%}
+    {%- for p in op.parameters %}{{ p.name | lower | replace('-', '_') }}{% if not loop.last %}, {% endif %}{% endfor -%}
+    {%- set body = op.arguments_list[op.parameters | length:] | first -%}
+    {%- if body %}{% if op.parameters %}, {% endif %}{{ body.name }}{% endif -%}
+{%- endmacro %}
+
+class PaymentsApi(Protocol):
+    {% for op in operations %}
+    async def {{ op.function_name }}(self, {{ params(op, false) }}) -> {{ op.response }}: ...
+    {% endfor %}
+
+def build_router(api: PaymentsApi) -> APIRouter:
+    router = APIRouter()
+    {% for op in operations %}
+
+    @router.{{ op.method }}(
+        '{{ op.path }}',
+        response_model={{ op.response }},
+        status_code={{ op.status_code or 200 }},
+        responses={
+            {% for status_code, models in op.additional_responses.items() %}
+            '{{ status_code }}': { {% for key, model in models.items() %}'{{ key }}': {{ model }}{% endfor %} },
+            {% endfor %}
+        },
+    )
+    async def {{ op.function_name }}({{ params(op, true) }}) -> {{ op.response }}:
+        return await api.{{ op.function_name }}({{ call(op) }})
+    {% endfor %}
+
+    return router

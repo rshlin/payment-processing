@@ -1,4 +1,4 @@
-.PHONY: install fmt lint test infra test-int migrate
+.PHONY: install fmt lint test infra test-int migrate gen check-gen
 
 install:
 	uv sync
@@ -25,3 +25,12 @@ test-int: migrate
 
 migrate:
 	uv run alembic upgrade head
+
+gen:
+	uv run fastapi-codegen --input openapi.yaml --output src/payments/api/generated \
+		--template-dir codegen --output-model-type pydantic_v2.BaseModel --python-version 3.13 \
+		--use-annotated --strict-nullable --disable-timestamp
+	uv run ruff format src/payments/api/generated
+
+check-gen:
+	$(MAKE) gen && git diff --exit-code -- src/payments/api/generated
