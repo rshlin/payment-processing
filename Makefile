@@ -1,4 +1,4 @@
-.PHONY: install fmt lint test infra test-int
+.PHONY: install fmt lint test infra test-int migrate
 
 install:
 	uv sync
@@ -22,3 +22,6 @@ infra:
 
 test-int:
 	uv run pytest tests/integration
+
+migrate:
+	uv run alembic upgrade head
