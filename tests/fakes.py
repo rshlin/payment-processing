@@ -1,6 +1,7 @@
 from copy import deepcopy
 from dataclasses import replace
 from datetime import UTC, datetime
+from typing import Self
 from uuid import UUID
 
 from payments.domain import Payment, PaymentCreated, PaymentStatus
@@ -65,7 +66,7 @@ class InMemoryUnitOfWork:
         self._touched: list[Payment] = []
         self.payments = InMemoryPaymentRepository(payments, self._staged, self._touched)
 
-    async def __aenter__(self) -> "InMemoryUnitOfWork":
+    async def __aenter__(self) -> Self:
         return self
 
     async def __aexit__(self, *_exc: object) -> None:

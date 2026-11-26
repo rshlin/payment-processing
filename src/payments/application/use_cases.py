@@ -65,7 +65,9 @@ class CreatePayment:
                 await unit.commit()
                 return payment
             existing = await unit.payments.get_by_idempotency_key(cmd.idempotency_key)
-        if existing is None or existing.request_hash != payment.request_hash:
+        if existing is None:
+            raise RuntimeError("idempotency key is missing after a failed add")
+        if existing.request_hash != payment.request_hash:
             raise IdempotencyConflict("idempotency key was used with a different request body")
         return existing
 
