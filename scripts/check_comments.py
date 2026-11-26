@@ -1,4 +1,5 @@
 import ast
+import io
 import itertools
 import sys
 import tokenize
@@ -9,18 +10,18 @@ SKIPPED = "api/generated"
 
 def check(path: Path) -> list[str]:
     problems: list[str] = []
-    with tokenize.open(path) as source:
-        comment_lines = [
-            token.start[0]
-            for token in tokenize.generate_tokens(source.readline)
-            if token.type == tokenize.COMMENT
-        ]
+    source = path.read_text(encoding="utf-8")
+    comment_lines = [
+        token.start[0]
+        for token in tokenize.generate_tokens(io.StringIO(source).readline)
+        if token.type == tokenize.COMMENT and token.line.lstrip().startswith("#")
+    ]
     problems.extend(
         f"{path}:{line}: consecutive comment lines"
         for previous, line in itertools.pairwise(comment_lines)
         if line == previous + 1
     )
-    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+    for node in ast.walk(ast.parse(source)):
         if not isinstance(node, ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef):
             continue
         docstring = ast.get_docstring(node, clean=False)
