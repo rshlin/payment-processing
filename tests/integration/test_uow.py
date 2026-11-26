@@ -1,5 +1,4 @@
 import asyncio
-import os
 from decimal import Decimal
 
 import pytest
@@ -12,9 +11,6 @@ from payments.domain import Currency, Money, Payment
 from payments.infrastructure.db.tables import outbox, payments
 from payments.infrastructure.db.uow import SqlUnitOfWork
 from tests.fakes import fixed_clock
-
-if "DATABASE_URL" not in os.environ:
-    pytest.skip("DATABASE_URL is not set", allow_module_level=True)
 
 COMMAND = CreatePaymentCommand(
     idempotency_key="key-1",
