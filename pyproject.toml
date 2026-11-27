@@ -14,6 +14,7 @@ dependencies = [
     "faststream[rabbit]>=0.6",
     "httpx",
     "pyyaml>=6.0.4",
+    "pydantic-core>=2.50.5",
 ]
 
 [dependency-groups]
