@@ -5,7 +5,7 @@ from faststream.rabbit import RabbitBroker
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from payments.infrastructure.db.outbox import OutboxStore
-from payments.infrastructure.messaging.topology import EXCHANGE, ROUTES
+from payments.infrastructure.messaging.topology import EXCHANGE, NEW
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +32,7 @@ class OutboxRelay:
                     self._broker.publish(
                         row.payload,
                         exchange=EXCHANGE,
-                        routing_key=ROUTES[row.event_type],
+                        routing_key=NEW,
                         message_id=str(row.id),
                         persist=True,
                     )

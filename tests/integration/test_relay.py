@@ -1,3 +1,4 @@
+import asyncio
 from typing import Any
 
 from sqlalchemy import select
@@ -33,3 +34,30 @@ async def test_only_confirmed_rows_are_marked_published(
     async with session_factory() as session:
         rows = (await session.execute(select(outbox.c.id, outbox.c.published_at))).all()
     assert {row.id for row in rows if row.published_at is None} == {ids[1]}
+
+
+class RecordingBroker:
+    def __init__(self) -> None:
+        self.published: list[str] = []
+
+    async def publish(self, *_: Any, message_id: str, **__: Any) -> None:
+        await asyncio.sleep(0.01)
+        self.published.append(message_id)
+
+
+async def test_parallel_relays_publish_each_row_once(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    repository = SqlPaymentRepository(session_factory)
+    for number in range(20):
+        key = f"key-{number}"
+        await repository.create(new_payment(), idempotency_key=key, request_hash="0" * 64)
+    broker = RecordingBroker()
+
+    relays = [OutboxRelay(session_factory, broker, 10, 0) for _ in range(2)]  # type: ignore[arg-type]
+    await asyncio.gather(*(relay.publish_batch() for relay in relays))
+
+    async with session_factory() as session:
+        rows = (await session.execute(select(outbox.c.id, outbox.c.published_at))).all()
+    assert sorted(broker.published) == sorted(str(row.id) for row in rows)
+    assert all(row.published_at is not None for row in rows)

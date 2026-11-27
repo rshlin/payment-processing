@@ -1,11 +1,8 @@
 from faststream.rabbit import RabbitBroker, RabbitExchange, RabbitQueue
 
-from payments.infrastructure.db.outbox import PAYMENT_CREATED
-
 EXCHANGE = "payments"
 NEW = "payments.new"
 DLQ = "payments.dlq"
-ROUTES = {PAYMENT_CREATED: NEW}
 
 PAYMENTS_EXCHANGE = RabbitExchange(EXCHANGE)
 NEW_QUEUE = RabbitQueue(
