@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -5,9 +7,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    database_url: str
-    rabbitmq_url: str
-    api_key: SecretStr
+    log_level: Literal["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"] = "INFO"
+    database_url: str = "postgresql+asyncpg://payments:payments@localhost:55432/payments"
+    rabbitmq_url: str = "amqp://guest:guest@localhost:5672/"
+    api_key: SecretStr = SecretStr("dev-secret")
     outbox_poll_interval: float = 0.5
     outbox_batch_size: int = 100
     max_attempts: int = Field(default=3, ge=1)

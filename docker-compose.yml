@@ -1,9 +1,10 @@
 x-app: &app
   image: payment-processing
   environment:
+    LOG_LEVEL:
+    API_KEY:
     DATABASE_URL: postgresql+asyncpg://payments:payments@postgres:5432/payments
     RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
-    API_KEY: ${API_KEY:-dev-secret}
 
 services:
   postgres:

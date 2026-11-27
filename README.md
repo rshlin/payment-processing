@@ -85,13 +85,14 @@ Webhook — `POST webhook_url` с телом `{"payment_id", "status", "amount",
 
 ## Конфигурация
 
-Переменные окружения читает единственный класс `Settings`; локально можно положить их в `.env` (`cp .env.example .env`). В Docker Compose заданы только обязательные переменные, остальные берутся по умолчанию; `API_KEY` можно переопределить через окружение или `.env` рядом с compose-файлом.
+Переменные окружения читает единственный класс `Settings`; необязательный `.env` переопределяет значения по умолчанию. Умолчания рассчитаны на локальный стенд (`make up`, `make infra`), в production их переопределяют через окружение. В Docker Compose заданы только адреса внутри сети; `LOG_LEVEL` и `API_KEY` пробрасываются из окружения или `.env` рядом с compose-файлом.
 
 | Переменная              | По умолчанию | Описание                                                  |
 | ----------------------- | ------------ | --------------------------------------------------------- |
-| `DATABASE_URL`          | обязательна  | `postgresql+asyncpg://user:pass@host:port/db`             |
-| `RABBITMQ_URL`          | обязательна  | `amqp://user:pass@host:port/`                             |
-| `API_KEY`               | обязательна  | значение заголовка `X-API-Key`                            |
+| `LOG_LEVEL`             | `INFO`       | уровень логов api, relay и consumer (`DEBUG`…`CRITICAL`)  |
+| `DATABASE_URL`          | `postgresql+asyncpg://payments:payments@localhost:55432/payments` | строка подключения к Postgres |
+| `RABBITMQ_URL`          | `amqp://guest:guest@localhost:5672/` | строка подключения к RabbitMQ |
+| `API_KEY`               | `dev-secret` | значение заголовка `X-API-Key`                            |
 | `OUTBOX_POLL_INTERVAL`  | `0.5`        | пауза relay при пустом outbox, с                          |
 | `OUTBOX_BATCH_SIZE`     | `100`        | строк outbox за один проход relay                         |
 | `MAX_ATTEMPTS`          | `3`          | всего попыток обработки, затем `payments.dlq` (минимум 1) |
@@ -188,13 +189,12 @@ payments.retry.2	0
 ### Остановка
 
 ```bash
-make down    # docker compose down -v: удаляет контейнеры и тома, то есть данные Postgres и RabbitMQ
+make down    # удаляет контейнеры (включая wiremock) и тома, то есть данные Postgres и RabbitMQ
 ```
 
 ## Разработка
 
 ```bash
-cp .env.example .env
 make install     # uv sync
 make fmt         # ruff: исправления и форматирование
 make lint        # ruff, mypy --strict, import-linter, проверка комментариев
@@ -206,7 +206,7 @@ make e2e         # весь стек с WireMock и newman
 
 `make test-int` очищает таблицы `payments` и `outbox` в той же локальной БД, что использует `make up`: остановите стек или смиритесь с потерей данных.
 
-`make migrate` и `make test-int` читают подключение из `.env` через `Settings`, поэтому нужен полный набор обязательных переменных; `make test-int` перед тестами применяет миграции и требует запущенной `make infra`.
+`make migrate` и `make test-int` берут подключение из `Settings` (по умолчанию локальный стенд `make infra`); `make test-int` перед тестами применяет миграции.
 
 `make e2e` поднимает стек с уменьшенной задержкой шлюза (0.1–0.3 с) и WireMock в роли webhook-получателя, затем прогоняет коллекцию newman: `401`, `422`, `404`, идемпотентный повтор и `409`, webhook с одной успешной доставкой, webhook с двумя сбоями и успехом на третьей попытке, постоянно недоступный webhook (ровно `MAX_ATTEMPTS` попыток и сообщение в `payments.dlq`). Коллекцию можно импортировать в Postman и запускать против стека, который оставляет поднятым `make e2e`: переменные по умолчанию указывают на localhost. После прогона `make down` останавливает всё.
 
