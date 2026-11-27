@@ -11,8 +11,17 @@ NEXT_SEQ = text(
 )
 
 
-def ordering_key(metadata: Mapping[str, Any], field: str) -> str | None:
-    value = metadata.get(field)
+def ordering_key(metadata: Mapping[str, Any], pointer: str) -> str | None:
+    value: Any = metadata
+    for raw in pointer.split("/")[1:]:
+        token = raw.replace("~1", "/").replace("~0", "~")
+        if isinstance(value, dict):
+            value = value.get(token)
+        elif isinstance(value, list) and token.isascii() and token.isdecimal():
+            index = int(token)
+            value = value[index] if str(index) == token and index < len(value) else None
+        else:
+            return None
     if isinstance(value, bool) or not isinstance(value, str | int):
         return None
     return str(value) or None

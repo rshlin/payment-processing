@@ -21,7 +21,7 @@ def app() -> FastAPI:
     uow = partial(
         SqlUnitOfWork,
         make_session_factory(settings.database_url),
-        ordering_key_field=settings.ordering_key_field,
+        ordering_key_pointer=settings.ordering_key_pointer,
     )
     handlers = PaymentHandlers(CreatePayment(uow, partial(datetime.now, UTC)), GetPayment(uow))
     return create_app(handlers, settings.api_key.get_secret_value())

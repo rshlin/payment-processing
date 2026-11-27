@@ -14,9 +14,9 @@ class SqlUnitOfWork:
     def __init__(
         self,
         session_factory: async_sessionmaker[AsyncSession],
-        ordering_key_field: str | None = None,
+        ordering_key_pointer: str | None = None,
     ) -> None:
-        self._ordering_key_field = ordering_key_field
+        self._ordering_key_pointer = ordering_key_pointer
         self._session = session_factory()
         self._touched: list[Payment] = []
         self.payments = SqlPaymentRepository(self._session, self._touched.append)
@@ -43,7 +43,7 @@ class SqlUnitOfWork:
         await self._session.commit()
 
     async def _ordering(self, payment: Payment) -> Ordering | None:
-        if self._ordering_key_field is None:
+        if self._ordering_key_pointer is None:
             return None
-        key = ordering_key(payment.metadata, self._ordering_key_field)
+        key = ordering_key(payment.metadata, self._ordering_key_pointer)
         return None if key is None else Ordering(key, await next_seq(self._session, key))

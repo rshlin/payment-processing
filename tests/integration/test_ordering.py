@@ -24,10 +24,10 @@ def command(key: str) -> CreatePaymentCommand:
 
 
 def create_use_case(
-    session_factory: async_sessionmaker[AsyncSession], field: str | None = "account_id"
+    session_factory: async_sessionmaker[AsyncSession], pointer: str | None = "/account_id"
 ) -> CreatePayment:
     return CreatePayment(
-        lambda: SqlUnitOfWork(session_factory, ordering_key_field=field), fixed_clock
+        lambda: SqlUnitOfWork(session_factory, ordering_key_pointer=pointer), fixed_clock
     )
 
 
@@ -66,7 +66,7 @@ async def test_replay_does_not_consume_seq(
 
 async def test_rollback_leaves_no_gap(session_factory: async_sessionmaker[AsyncSession]) -> None:
     try:
-        async with SqlUnitOfWork(session_factory, ordering_key_field="account_id") as unit:
+        async with SqlUnitOfWork(session_factory, ordering_key_pointer="/account_id") as unit:
             await unit.payments.add(new_payment(), idempotency_key="lost", request_hash="0" * 64)
             raise RuntimeError("boom")
     except RuntimeError:
@@ -78,7 +78,7 @@ async def test_rollback_leaves_no_gap(session_factory: async_sessionmaker[AsyncS
 
 
 async def test_feature_off_skips_counter(session_factory: async_sessionmaker[AsyncSession]) -> None:
-    await create_use_case(session_factory, field=None)(command("key-1"))
+    await create_use_case(session_factory, pointer=None)(command("key-1"))
 
     assert "ordering" not in (await payloads(session_factory))[0]
     async with session_factory() as session:

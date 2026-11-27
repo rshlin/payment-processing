@@ -23,17 +23,21 @@ def test_payload_with_ordering() -> None:
 
 
 @pytest.mark.parametrize(
-    ("metadata", "expected"),
+    ("metadata", "pointer", "expected"),
     [
-        ({"account_id": "acc"}, "acc"),
-        ({"account_id": 42}, "42"),
-        ({}, None),
-        ({"account_id": ""}, None),
-        ({"account_id": True}, None),
-        ({"account_id": 1.5}, None),
-        ({"account_id": None}, None),
-        ({"account_id": ["a"]}, None),
+        ({"account_id": "acc"}, "/account_id", "acc"),
+        ({"account": {"id": 42}}, "/account/id", "42"),
+        ({"a/b": "x"}, "/a~1b", "x"),
+        ({"m~n": "y"}, "/m~0n", "y"),
+        ({"accounts": ["acc"]}, "/accounts/0", "acc"),
+        ({}, "/account_id", None),
+        ({"account_id": ""}, "/account_id", None),
+        ({"account_id": True}, "/account_id", None),
+        ({"account_id": 1.5}, "/account_id", None),
+        ({"account_id": None}, "/account_id", None),
+        ({"account_id": ["a"]}, "/account_id", None),
+        ({"accounts": ["acc"]}, "/accounts/01", None),
     ],
 )
-def test_ordering_key(metadata: dict[str, Any], expected: str | None) -> None:
-    assert ordering_key(metadata, "account_id") == expected
+def test_ordering_key(metadata: dict[str, Any], pointer: str, expected: str | None) -> None:
+    assert ordering_key(metadata, pointer) == expected
