@@ -1,16 +1,9 @@
 from collections.abc import Callable
-from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
 from payments.domain import Payment
-
-
-@dataclass(frozen=True)
-class Ordering:
-    key: str
-    seq: int
 
 
 class PaymentRepository(Protocol):
@@ -29,7 +22,7 @@ Clock = Callable[[], datetime]
 
 
 class PaymentGateway(Protocol):
-    async def charge(self, payment: Payment, ordering: Ordering | None) -> bool: ...
+    async def charge(self, payment: Payment) -> bool: ...
 
 
 class WebhookNotifier(Protocol):

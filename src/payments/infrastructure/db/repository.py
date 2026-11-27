@@ -6,11 +6,8 @@ from sqlalchemy import (
     ColumnElement,
     Insert,
     RowMapping,
-    Select,
-    func,
     literal,
     select,
-    true,
     update,
 )
 from sqlalchemy.dialects.postgresql import JSONB, insert
@@ -18,9 +15,8 @@ from sqlalchemy.engine import MappingResult
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from payments.domain import Currency, Money, Payment, PaymentStatus
-from payments.infrastructure.db.ordering import ordering_key
 from payments.infrastructure.db.outbox import PAYMENT_CREATED
-from payments.infrastructure.db.tables import ordering_sequences, outbox, payments
+from payments.infrastructure.db.tables import outbox, payments
 
 
 def _to_row(payment: Payment, idempotency_key: str, request_hash: str) -> dict[str, Any]:
@@ -62,44 +58,21 @@ def _insert_payment(payment: Payment, idempotency_key: str, request_hash: str) -
     )
 
 
-def _upsert_seq(key: str, payment_row: CTE) -> CTE:
-    statement = insert(ordering_sequences).from_select(
-        ["key", "last_seq"], select(literal(key), literal(1)).select_from(payment_row)
-    )
-    return (
-        statement.on_conflict_do_update(
-            index_elements=["key"], set_={"last_seq": ordering_sequences.c.last_seq + 1}
-        )
-        .returning(ordering_sequences.c.last_seq)
-        .cte("s")
-    )
-
-
-def _insert_outbox(payment: Payment, payment_row: CTE, key: str | None) -> Insert:
-    message: ColumnElement[Any] = literal({"payment_id": str(payment.id)}, JSONB)
-    source: Select[Any] = select(payment_row.c.id, literal(PAYMENT_CREATED))
-    if key is not None:
-        seq = _upsert_seq(key, payment_row)
-        ordering = func.jsonb_build_object("key", key, "seq", seq.c.last_seq)
-        message = message.op("||")(func.jsonb_build_object("ordering", ordering))
-        source = source.join_from(payment_row, seq, true())
+def _insert_outbox(payment: Payment, payment_row: CTE) -> Insert:
+    message = literal({"payment_id": str(payment.id)}, JSONB)
     return insert(outbox).from_select(
-        ["aggregate_id", "event_type", "payload"], source.add_columns(message)
+        ["aggregate_id", "event_type", "payload"],
+        select(payment_row.c.id, literal(PAYMENT_CREATED), message),
     )
 
 
 class SqlPaymentRepository:
-    def __init__(
-        self,
-        session_factory: async_sessionmaker[AsyncSession],
-        ordering_key_pointer: str | None = None,
-    ) -> None:
+    def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
         self._session_factory = session_factory
-        self._ordering_key_pointer = ordering_key_pointer
 
     async def create(self, payment: Payment, *, idempotency_key: str, request_hash: str) -> bool:
         payment_row = _insert_payment(payment, idempotency_key, request_hash)
-        statement = _insert_outbox(payment, payment_row, self._ordering_key(payment))
+        statement = _insert_outbox(payment, payment_row)
         async with self._session_factory() as session, session.begin():
             result = await session.execute(statement.returning(outbox.c.id))
             return result.first() is not None
@@ -121,11 +94,6 @@ class SqlPaymentRepository:
         )
         async with self._session_factory() as session, session.begin():
             return (await session.execute(statement)).first() is not None
-
-    def _ordering_key(self, payment: Payment) -> str | None:
-        if self._ordering_key_pointer is None:
-            return None
-        return ordering_key(payment.metadata, self._ordering_key_pointer)
 
     async def _select(self, condition: ColumnElement[bool]) -> MappingResult:
         async with self._session_factory() as session:

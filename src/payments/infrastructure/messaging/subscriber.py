@@ -45,14 +45,14 @@ def register_subscriber(broker: RabbitBroker, process: ProcessPayment, max_attem
     async def handle(body: PaymentMessage, message: RabbitMessage) -> None:
         attempt = int(message.headers.get(ATTEMPT_HEADER, 1))
         try:
-            await process(body.payment_id, body.ordering)
+            await process(body.payment_id)
         except Exception as exc:
             logger.exception("payment %s failed on attempt %d", body.payment_id, attempt)
             infrastructure = _is_infrastructure(exc) and max_attempts > 1
             routed = min(attempt, max_attempts - 1) if infrastructure else attempt
             route = DLQ if _is_permanent(exc) else next_route(routed, max_attempts)
             await broker.publish(
-                body.model_dump(mode="json", exclude_none=True),
+                body.model_dump(mode="json"),
                 exchange=EXCHANGE,
                 routing_key=route,
                 headers={

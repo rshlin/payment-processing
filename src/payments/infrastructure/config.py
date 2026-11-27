@@ -9,7 +9,6 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     log_level: Literal["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"] = "INFO"
-    ordering_key_pointer: str | None = Field(default=None, pattern=r"^/")
     database_url: str = "postgresql+asyncpg://payments:payments@localhost:55432/payments"
     rabbitmq_url: str = "amqp://guest:guest@localhost:5672/"
     api_key: SecretStr = SecretStr("dev-secret")
