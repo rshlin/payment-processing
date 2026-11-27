@@ -24,7 +24,7 @@ def _error_handler(status_code: int) -> Callable[[Request, Exception], Awaitable
 def create_app(handlers: PaymentsApi, api_key: str) -> FastAPI:
     spec: dict[str, Any] = yaml.safe_load(OPENAPI_PATH.read_text())
     app = FastAPI(title="Payment Processing API")
-    app.openapi = lambda: spec  # type: ignore[method-assign]
+    app.openapi_schema = spec
     app.include_router(build_router(handlers), dependencies=[Depends(api_key_guard(api_key))])
     app.add_exception_handler(PaymentNotFoundError, _error_handler(404))
     app.add_exception_handler(IdempotencyConflictError, _error_handler(409))
