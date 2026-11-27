@@ -1,3 +1,4 @@
+import json
 from collections.abc import AsyncIterator
 from typing import Any
 from uuid import uuid4
@@ -67,6 +68,25 @@ async def test_conflicting_replay_is_409(client: httpx.AsyncClient) -> None:
 @pytest.mark.parametrize("amount", ["0", "1.001", -1, "abc"])
 async def test_invalid_amount_is_422(client: httpx.AsyncClient, amount: str | int) -> None:
     response = await _create(client, {**BODY, "amount": amount})
+
+    assert response.status_code == 422
+    assert isinstance(response.json()["detail"], list)
+
+
+@pytest.mark.parametrize(
+    ("field", "raw"),
+    [
+        ("description", '"a\\u0000b"'),
+        ("metadata", '{"a\\u0000": 1}'),
+        ("metadata", '{"a": "b\\u0000"}'),
+        ("metadata", '{"a": [{"b": NaN}]}'),
+        ("metadata", '{"a": Infinity}'),
+    ],
+)
+async def test_unstorable_input_is_422(client: httpx.AsyncClient, field: str, raw: str) -> None:
+    body = json.dumps({**BODY, field: "PLACEHOLDER"}).replace('"PLACEHOLDER"', raw)
+    headers = {**AUTH, "Idempotency-Key": "k", "Content-Type": "application/json"}
+    response = await client.post("/api/v1/payments", content=body, headers=headers)
 
     assert response.status_code == 422
     assert isinstance(response.json()["detail"], list)

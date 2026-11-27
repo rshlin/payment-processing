@@ -34,7 +34,7 @@ class CreatePaymentRequest(BaseModel):
         ),
     ]
     currency: Currency
-    description: Annotated[str, Field(max_length=255)]
+    description: Annotated[str, Field(max_length=255, pattern="^[^\\x00]*$")]
     metadata: Dict[str, Any] = {}
     webhook_url: Annotated[
         str,

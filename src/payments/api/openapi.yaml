@@ -102,6 +102,7 @@ components:
         description:
           type: string
           maxLength: 255
+          pattern: '^[^\x00]*$'
         metadata:
           type: object
           default: {}
