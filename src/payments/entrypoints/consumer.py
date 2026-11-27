@@ -5,10 +5,10 @@ from functools import partial
 
 import httpx
 from faststream import FastStream
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from payments.application.use_cases import ProcessPayment
 from payments.infrastructure.config import Settings
+from payments.infrastructure.db.engine import make_engine, make_session_factory
 from payments.infrastructure.db.repository import SqlPaymentRepository
 from payments.infrastructure.gateway import EmulatedGateway
 from payments.infrastructure.messaging.broker import make_broker
@@ -21,10 +21,10 @@ def app() -> FastStream:
     settings = Settings()
     logging.basicConfig(level=settings.log_level)
     broker = make_broker(settings.rabbitmq_url, settings.consumer_prefetch)
-    engine = create_async_engine(settings.database_url, pool_pre_ping=True)
+    engine = make_engine(settings.database_url)
     http = httpx.AsyncClient(timeout=settings.webhook_timeout)
     process = ProcessPayment(
-        SqlPaymentRepository(async_sessionmaker(engine)),
+        SqlPaymentRepository(make_session_factory(engine)),
         EmulatedGateway(
             settings.gateway_min_delay, settings.gateway_max_delay, settings.gateway_success_rate
         ),

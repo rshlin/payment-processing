@@ -1,7 +1,7 @@
 from datetime import timedelta
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -18,9 +18,15 @@ class Settings(BaseSettings):
     outbox_publish_timeout: float = Field(default=5.0, gt=0)
     outbox_retention: timedelta = Field(default=timedelta(days=7), gt=timedelta(0))
     max_attempts: int = Field(default=3, ge=1)
-    retry_base_delay: float = 1.0
+    retry_base_delay: float = Field(default=1.0, gt=0)
     consumer_prefetch: int = Field(default=10, ge=1)
-    gateway_min_delay: float = 2.0
-    gateway_max_delay: float = 5.0
+    gateway_min_delay: float = Field(default=2.0, gt=0)
+    gateway_max_delay: float = Field(default=5.0, gt=0)
     gateway_success_rate: float = Field(default=0.9, ge=0, le=1)
-    webhook_timeout: float = 5.0
+    webhook_timeout: float = Field(default=5.0, gt=0)
+
+    @model_validator(mode="after")
+    def _gateway_delays_ordered(self) -> Self:
+        if self.gateway_min_delay > self.gateway_max_delay:
+            raise ValueError("gateway_min_delay must not exceed gateway_max_delay")
+        return self

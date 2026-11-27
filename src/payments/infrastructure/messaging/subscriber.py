@@ -47,8 +47,17 @@ def register_subscriber(broker: RabbitBroker, process: ProcessPayment, max_attem
         try:
             await process(body.payment_id, body.ordering)
         except Exception as exc:
-            logger.exception("payment %s failed on attempt %d", body.payment_id, attempt)
             infrastructure = _is_infrastructure(exc) and max_attempts > 1
+            if infrastructure:
+                logger.warning(
+                    "payment %s attempt %d hit infrastructure error, retrying: %s: %s",
+                    body.payment_id,
+                    attempt,
+                    type(exc).__name__,
+                    exc,
+                )
+            else:
+                logger.exception("payment %s failed on attempt %d", body.payment_id, attempt)
             routed = min(attempt, max_attempts - 1) if infrastructure else attempt
             route = DLQ if _is_permanent(exc) else next_route(routed, max_attempts)
             await broker.publish(
