@@ -6,7 +6,7 @@
   "variable": [
     {"key": "baseUrl", "value": "http://localhost:8000"},
     {"key": "apiKey", "value": "dev-secret"},
-    {"key": "wiremock", "value": "http://localhost:8080"},
+    {"key": "wiremock", "value": "http://localhost:18080"},
     {"key": "hooks", "value": "http://wiremock:8080"},
     {"key": "rabbit", "value": "http://localhost:15672"},
     {"key": "key", "value": ""},

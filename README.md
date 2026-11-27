@@ -101,7 +101,7 @@ Webhook — `POST webhook_url` с телом `{"payment_id", "status", "amount",
 | `GATEWAY_SUCCESS_RATE`  | `0.9`        | доля успешных платежей, от 0 до 1                         |
 | `WEBHOOK_TIMEOUT`       | `5.0`        | таймаут запроса webhook, с                                |
 
-Порты на хосте (переопределяются переменными окружения): `API_PORT=8000`, `POSTGRES_PORT=55432`, `RABBITMQ_PORT=5672`, `RABBITMQ_MGMT_PORT=15672`, `WIREMOCK_PORT=8080`.
+Порты на хосте (переопределяются переменными окружения): `API_PORT=8000`, `POSTGRES_PORT=55432`, `RABBITMQ_PORT=5672`, `RABBITMQ_MGMT_PORT=15672`, `WIREMOCK_PORT=18080`.
 
 ## Быстрый старт
 
@@ -113,7 +113,7 @@ make up      # собирает образ и поднимает postgres, rabbi
 
 API: `http://localhost:8000`, ключ по умолчанию `dev-secret`. RabbitMQ Management: `http://localhost:15672` (`guest` / `guest`).
 
-`make up` поднимает и WireMock как приёмник webhook (`http://localhost:8080`, из контейнеров — `http://wiremock:8080`): `/hooks/ok` отвечает 200, `/hooks/flaky` — двумя сбоями и успехом, `/hooks/down` — всегда 500 (маппинги в `e2e/wiremock`). Полученные webhook видны в `curl -s localhost:8080/__admin/requests`.
+`make up` поднимает и WireMock как приёмник webhook (`http://localhost:18080`, из контейнеров — `http://wiremock:8080`): `/hooks/ok` отвечает 200, `/hooks/flaky` — двумя сбоями и успехом, `/hooks/down` — всегда 500 (маппинги в `e2e/wiremock`). Полученные webhook видны в `curl -s localhost:18080/__admin/requests`.
 
 ### Создать платёж
 
