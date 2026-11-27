@@ -1,11 +1,8 @@
 import asyncio
-import logging
 import random
 from uuid import UUID
 
 from payments.domain import Payment
-
-logger = logging.getLogger(__name__)
 
 DEDUP_WINDOW = 60.0
 
