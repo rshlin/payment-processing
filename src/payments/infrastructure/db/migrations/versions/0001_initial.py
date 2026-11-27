@@ -34,15 +34,23 @@ def upgrade() -> None:
         ),
         sa.Column("published_at", sa.DateTime(timezone=True)),
     )
+    op.create_index("ix_outbox_published_at", "outbox", ["published_at"])
     op.create_index(
         "ix_outbox_unpublished",
         "outbox",
         ["id"],
         postgresql_where=sa.text("published_at IS NULL"),
     )
+    op.create_table(
+        "ordering_sequences",
+        sa.Column("key", sa.String(), primary_key=True),
+        sa.Column("last_seq", sa.BigInteger(), nullable=False),
+    )
 
 
 def downgrade() -> None:
+    op.drop_table("ordering_sequences")
     op.drop_index("ix_outbox_unpublished", table_name="outbox")
+    op.drop_index("ix_outbox_published_at", table_name="outbox")
     op.drop_table("outbox")
     op.drop_table("payments")

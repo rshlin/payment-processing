@@ -130,6 +130,10 @@ flowchart TD
 | `consumer` | `python -m payments.entrypoints.consumer`        | шлюз, итоговый статус, webhook, retry и DLQ       |
 | `migrate`  | `alembic upgrade head`                           | схема БД, выполняется до запуска остальных        |
 
+Relay вынесен в отдельный процесс, чтобы масштабироваться и отказывать независимо от API и consumer.
+
+Защита от SSRF и подпись webhook (HMAC) намеренно вне рамок этого задания.
+
 ## Поток обработки
 
 ```mermaid
