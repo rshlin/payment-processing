@@ -121,7 +121,7 @@ payments.new  →  {"payment_id": "…", "ordering": {"key": "acc-42", "seq": 7}
 
 ## Конфигурация
 
-Переменные окружения читает единственный класс `Settings`; необязательный `.env` переопределяет значения по умолчанию. Умолчания рассчитаны на локальный стенд (`make up`, `make infra`), в production их переопределяют через окружение. В Docker Compose заданы только адреса внутри сети; `LOG_LEVEL`, `API_KEY` и `RETRY_BASE_DELAY` пробрасываются из окружения или `.env` рядом с compose-файлом.
+Переменные окружения читает единственный класс `Settings`; необязательный `.env` переопределяет значения по умолчанию. Умолчания рассчитаны на локальный стенд (`make up`, `make infra`), в production их переопределяют через окружение. В Docker Compose заданы только адреса внутри сети; `LOG_LEVEL`, `API_KEY`, `RETRY_BASE_DELAY` и `ORDERING_KEY_POINTER` пробрасываются из окружения или `.env` рядом с compose-файлом.
 
 | Переменная              | По умолчанию | Описание                                                  |
 | ----------------------- | ------------ | --------------------------------------------------------- |
@@ -200,7 +200,7 @@ curl -sS http://localhost:8000/api/v1/payments/<payment_id> -H 'X-API-Key: dev-s
 WireMock при этом получит webhook (тело запроса в `__admin/requests`):
 
 ```json
-{"payment_id": "3f433fc9-8045-43bf-8d9b-fb394e06fd65", "status": "succeeded", "amount": "100.50", "currency": "RUB", "processed_at": "2026-11-26T15:31:20.192075+00:00"}
+{"payment_id": "3f433fc9-8045-43bf-8d9b-fb394e06fd65", "status": "succeeded", "amount": "100.50", "currency": "RUB", "processed_at": "2026-11-26T15:31:20.192075Z"}
 ```
 
 ### Ошибки

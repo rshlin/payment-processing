@@ -52,11 +52,14 @@ class OutboxRelay:
                 return_exceptions=True,
             )
             confirmed = []
+            failures = []
             for row, result in zip(rows, results, strict=True):
                 if isinstance(result, BaseException):
-                    logger.error("outbox row %s not published", row.id, exc_info=result)
+                    failures.append(result)
                 else:
                     confirmed.append(row.id)
+            if failures:
+                logger.error("%d outbox rows not published", len(failures), exc_info=failures[0])
             if confirmed:
                 await store.mark_published(confirmed)
         return len(confirmed)
