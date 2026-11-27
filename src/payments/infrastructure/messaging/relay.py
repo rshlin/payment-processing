@@ -38,6 +38,7 @@ class OutboxRelay:
                         routing_key=NEW,
                         message_id=str(row.id),
                         persist=True,
+                        message_type=row.event_type,
                         timeout=self._publish_timeout,
                     )
                     for row in rows

@@ -4,9 +4,12 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from payments.infrastructure.config import Settings
 from payments.infrastructure.db.repository import SqlPaymentRepository
 from payments.infrastructure.db.tables import outbox
+from payments.infrastructure.messaging.broker import make_broker
 from payments.infrastructure.messaging.relay import OutboxRelay
+from payments.infrastructure.messaging.topology import PAYMENTS_EXCHANGE
 from tests.fakes import new_payment
 
 
@@ -65,3 +68,22 @@ async def test_parallel_relays_publish_each_row_once(
         rows = (await session.execute(select(outbox.c.id, outbox.c.published_at))).all()
     assert sorted(broker.published) == sorted(str(row.id) for row in rows)
     assert all(row.published_at is not None for row in rows)
+
+
+async def test_unroutable_row_stays_unpublished(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    repository = SqlPaymentRepository(session_factory)
+    await repository.create(new_payment(), idempotency_key="key-1", request_hash="0" * 64)
+    broker = make_broker(Settings().rabbitmq_url)
+    async with broker:
+        exchange = await broker.declare_exchange(PAYMENTS_EXCHANGE)
+        relay = OutboxRelay(session_factory, broker, 10, 0, 5)
+        try:
+            assert await relay.publish_batch() == 0
+        finally:
+            await exchange.delete()
+
+    async with session_factory() as session:
+        published_at = (await session.execute(select(outbox.c.published_at))).scalar_one()
+    assert published_at is None
