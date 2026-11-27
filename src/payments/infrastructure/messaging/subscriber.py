@@ -28,7 +28,7 @@ _RETRYABLE_CLIENT_ERRORS = {HTTPStatus.REQUEST_TIMEOUT, HTTPStatus.TOO_MANY_REQU
 
 
 def _is_permanent(exc: Exception) -> bool:
-    if isinstance(exc, PaymentNotFoundError):
+    if isinstance(exc, PaymentNotFoundError | httpx.InvalidURL | httpx.UnsupportedProtocol):
         return True
     if isinstance(exc, httpx.HTTPStatusError):
         response = exc.response
@@ -50,12 +50,13 @@ def register_subscriber(broker: RabbitBroker, process: ProcessPayment, max_attem
             logger.exception("payment %s failed on attempt %d", body.payment_id, attempt)
             infrastructure = _is_infrastructure(exc) and max_attempts > 1
             routed = min(attempt, max_attempts - 1) if infrastructure else attempt
+            route = DLQ if _is_permanent(exc) else next_route(routed, max_attempts)
             await broker.publish(
                 body.model_dump(mode="json", exclude_none=True),
                 exchange=EXCHANGE,
-                routing_key=DLQ if _is_permanent(exc) else next_route(routed, max_attempts),
+                routing_key=route,
                 headers={
-                    ATTEMPT_HEADER: attempt if infrastructure else attempt + 1,
+                    ATTEMPT_HEADER: attempt if infrastructure or route == DLQ else attempt + 1,
                     LAST_ERROR_HEADER: f"{type(exc).__name__}: {exc}"[:LAST_ERROR_LIMIT],
                 },
                 message_id=message.message_id,

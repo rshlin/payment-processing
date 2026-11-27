@@ -70,8 +70,9 @@ async def test_last_attempt_goes_to_dlq(harness: Harness) -> None:
     harness.process.side_effect = RuntimeError("boom")
     await harness.deliver(str(uuid4()), {ATTEMPT_HEADER: MAX_ATTEMPTS})
 
-    ((queue, _),) = harness.republished
+    ((queue, sent),) = harness.republished
     assert queue == DLQ
+    assert sent.headers[ATTEMPT_HEADER] == MAX_ATTEMPTS
 
 
 async def test_success_republishes_nothing(harness: Harness) -> None:
@@ -87,8 +88,9 @@ async def test_permanent_error_goes_to_dlq_without_retry(harness: Harness) -> No
     harness.process.side_effect = httpx.HTTPStatusError("nf", request=request, response=response)
     await harness.deliver(str(uuid4()), {})
 
-    ((queue, _),) = harness.republished
+    ((queue, sent),) = harness.republished
     assert queue == DLQ
+    assert sent.headers[ATTEMPT_HEADER] == 1
 
 
 async def test_database_outage_retries_without_consuming_attempt(harness: Harness) -> None:

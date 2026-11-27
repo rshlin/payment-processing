@@ -161,7 +161,7 @@ sequenceDiagram
 ```mermaid
 flowchart LR
     R[relay] --> N["payments.new"]
-    N --> C["consumer<br/>исключение на попытке n<br/>(x-attempt = n+1)"]
+    N --> C["consumer<br/>исключение на попытке n<br/>(x-attempt = n+1, в DLQ n)"]
     C -- "n=1" --> R1["payments.retry.1<br/>(TTL 1 с)"]
     C -- "n=2" --> R2["payments.retry.2<br/>(TTL 2 с)"]
     C -- "n=3" --> DLQ["payments.dlq"]
