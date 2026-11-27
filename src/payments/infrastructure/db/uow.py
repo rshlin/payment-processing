@@ -1,17 +1,22 @@
 from types import TracebackType
-from typing import TYPE_CHECKING, Self
+from typing import Self
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from payments.application.ports import Ordering
+from payments.domain import Payment
+from payments.infrastructure.db.ordering import next_seq, ordering_key
 from payments.infrastructure.db.outbox import OutboxStore
 from payments.infrastructure.db.repository import SqlPaymentRepository
 
-if TYPE_CHECKING:
-    from payments.domain import Payment
-
 
 class SqlUnitOfWork:
-    def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
+    def __init__(
+        self,
+        session_factory: async_sessionmaker[AsyncSession],
+        ordering_key_field: str | None = None,
+    ) -> None:
+        self._ordering_key_field = ordering_key_field
         self._session = session_factory()
         self._touched: list[Payment] = []
         self.payments = SqlPaymentRepository(self._session, self._touched.append)
@@ -29,6 +34,16 @@ class SqlUnitOfWork:
         await self._session.close()
 
     async def commit(self) -> None:
-        events = (event for payment in self._touched for event in payment.pull_events())
-        await self._outbox.append(events)
+        items = [
+            (event, await self._ordering(payment))
+            for payment in self._touched
+            for event in payment.pull_events()
+        ]
+        await self._outbox.append(items)
         await self._session.commit()
+
+    async def _ordering(self, payment: Payment) -> Ordering | None:
+        if self._ordering_key_field is None:
+            return None
+        key = ordering_key(payment.metadata, self._ordering_key_field)
+        return None if key is None else Ordering(key, await next_seq(self._session, key))

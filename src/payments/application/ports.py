@@ -1,10 +1,17 @@
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime
 from types import TracebackType
 from typing import Protocol, Self
 from uuid import UUID
 
 from payments.domain import Payment
+
+
+@dataclass(frozen=True)
+class Ordering:
+    key: str
+    seq: int
 
 
 class PaymentRepository(Protocol):

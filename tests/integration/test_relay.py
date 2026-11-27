@@ -23,7 +23,9 @@ async def test_only_confirmed_rows_are_marked_published(
     session_factory: async_sessionmaker[AsyncSession],
 ) -> None:
     async with session_factory() as session, session.begin():
-        await OutboxStore(session).append(PaymentCreated(new_payment().id) for _ in range(3))
+        await OutboxStore(session).append(
+            (PaymentCreated(new_payment().id), None) for _ in range(3)
+        )
     async with session_factory() as session:
         ids = (await session.execute(select(outbox.c.id).order_by(outbox.c.id))).scalars().all()
 

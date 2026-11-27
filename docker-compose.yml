@@ -2,6 +2,7 @@ x-app: &app
   image: payment-processing
   environment:
     LOG_LEVEL:
+    ORDERING_KEY_FIELD:
     API_KEY:
     DATABASE_URL: postgresql+asyncpg://payments:payments@postgres:5432/payments
     RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/

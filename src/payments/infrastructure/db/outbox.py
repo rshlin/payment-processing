@@ -4,6 +4,7 @@ from typing import Any
 from sqlalchemy import Row, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from payments.application.ports import Ordering
 from payments.domain.payment import PaymentCreated
 from payments.infrastructure.db.tables import outbox
 from payments.infrastructure.messaging.messages import payload
@@ -13,10 +14,14 @@ class OutboxStore:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    async def append(self, events: Iterable[PaymentCreated]) -> None:
+    async def append(self, items: Iterable[tuple[PaymentCreated, Ordering | None]]) -> None:
         rows = [
-            {"aggregate_id": event.payment_id, "event_type": event.type, "payload": payload(event)}
-            for event in events
+            {
+                "aggregate_id": event.payment_id,
+                "event_type": event.type,
+                "payload": payload(event, ordering),
+            }
+            for event, ordering in items
         ]
         if rows:
             await self._session.execute(insert(outbox), rows)

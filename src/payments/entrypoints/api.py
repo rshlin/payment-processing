@@ -18,6 +18,10 @@ def app() -> FastAPI:
     # uvicorn sets its own logger levels
     for name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
         logging.getLogger(name).setLevel(settings.log_level)
-    uow = partial(SqlUnitOfWork, make_session_factory(settings.database_url))
+    uow = partial(
+        SqlUnitOfWork,
+        make_session_factory(settings.database_url),
+        ordering_key_field=settings.ordering_key_field,
+    )
     handlers = PaymentHandlers(CreatePayment(uow, partial(datetime.now, UTC)), GetPayment(uow))
     return create_app(handlers, settings.api_key.get_secret_value())
