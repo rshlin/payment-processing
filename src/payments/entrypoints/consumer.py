@@ -5,10 +5,10 @@ from functools import partial
 
 import httpx
 from faststream import FastStream
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from payments.application.use_cases import ProcessPayment
 from payments.infrastructure.config import Settings
-from payments.infrastructure.db.engine import make_session_factory
 from payments.infrastructure.db.repository import SqlPaymentRepository
 from payments.infrastructure.gateway import EmulatedGateway
 from payments.infrastructure.messaging.broker import make_broker
@@ -21,9 +21,10 @@ def app() -> FastStream:
     settings = Settings()
     logging.basicConfig(level=settings.log_level)
     broker = make_broker(settings.rabbitmq_url, settings.consumer_prefetch)
+    engine = create_async_engine(settings.database_url)
     http = httpx.AsyncClient(timeout=settings.webhook_timeout)
     process = ProcessPayment(
-        SqlPaymentRepository(make_session_factory(settings.database_url)),
+        SqlPaymentRepository(async_sessionmaker(engine)),
         EmulatedGateway(
             settings.gateway_min_delay, settings.gateway_max_delay, settings.gateway_success_rate
         ),
@@ -36,7 +37,11 @@ def app() -> FastStream:
         await broker.connect()
         await declare_topology(broker, settings.max_attempts, settings.retry_base_delay)
 
-    return FastStream(broker, on_startup=[declare], on_shutdown=[http.aclose])
+    async def release() -> None:
+        await http.aclose()
+        await engine.dispose()
+
+    return FastStream(broker, on_startup=[declare], after_shutdown=[release])
 
 
 if __name__ == "__main__":
