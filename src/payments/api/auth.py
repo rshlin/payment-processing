@@ -4,7 +4,7 @@ from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-API_PREFIX = "/api/"
+_API_PREFIX = "/api/"
 
 
 class ApiKeyMiddleware:
@@ -13,7 +13,7 @@ class ApiKeyMiddleware:
         self._expected = api_key.encode()
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] == "http" and scope["path"].startswith(API_PREFIX):
+        if scope["type"] == "http" and scope["path"].startswith(_API_PREFIX):
             provided = Headers(scope=scope).get("X-API-Key")
             if provided is None or not secrets.compare_digest(provided.encode(), self._expected):
                 response = JSONResponse({"detail": "Invalid API key"}, status_code=401)
