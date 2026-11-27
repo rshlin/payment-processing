@@ -15,7 +15,7 @@ make up      # собирает образ и поднимает postgres, rabbi
              # то же без make: docker compose up -d --build --wait
 ```
 
-API: `http://localhost:8000`, ключ по умолчанию `dev-secret`. RabbitMQ Management: `http://localhost:15672` (`guest` / `guest`). Swagger UI: `http://localhost:8000/docs`, спецификация: `http://localhost:8000/openapi.json`; они открыты без `X-API-Key` намеренно (документация, не бизнес-эндпоинты), оба эндпоинта API требуют ключ.
+API: `http://localhost:8000`, ключ по умолчанию `dev-secret`. RabbitMQ Management: `http://localhost:15672` (`guest` / `guest`). Swagger UI: `http://localhost:8000/docs`, спецификация: `http://localhost:8000/openapi.json`. Swagger UI и спецификация открыты без ключа намеренно: это документация; оба эндпоинта API требуют `X-API-Key`.
 
 Стек (в том числе обычный `docker compose up`) поднимает и WireMock как приёмник webhook (`http://localhost:18080`, из контейнеров — `http://wiremock:8080`): `/hooks/ok` отвечает 200, `/hooks/flaky` — двумя сбоями и успехом, `/hooks/down` — всегда 500 (маппинги в `e2e/wiremock`). Полученные webhook видны в `curl -s localhost:18080/__admin/requests`.
 
@@ -172,7 +172,7 @@ flowchart LR
 
 Ошибки, повтор которых бессмыслен (`PaymentNotFoundError` и ответы webhook 4xx, кроме 408 и 429), попадают в `payments.dlq` сразу, без повторных попыток.
 
-Сбои соединения с БД не расходуют попытки и повторяются, пока БД не вернётся, любая другая ошибка идёт по правилу 3 попыток и DLQ. Повторный вызов шлюза для того же `payment_id` получает прежний итог шлюза (эмулятор — в течение 60 с после первого вызова и в том же процессе, настоящий шлюз — по ключу идемпотентности). Сообщения из `payments.dlq` можно вернуть в работу, прочитав тело из DLQ и опубликовав его в `payments.new` (`docker compose exec rabbitmq rabbitmqadmin get messages --queue payments.dlq`, `get` удаляет сообщение из DLQ, поэтому сохраните тело, затем `docker compose exec rabbitmq rabbitmqadmin publish message --routing-key payments.new --payload '<тело>'`), счётчик попыток при этом начинается заново.
+Сбои соединения с БД не расходуют попытки и повторяются, пока БД не вернётся, а любая другая ошибка идёт по правилу `MAX_ATTEMPTS` попыток и DLQ. Повторный вызов шлюза для того же `payment_id` получает прежний итог шлюза (эмулятор — в течение 60 с после первого вызова и в том же процессе, настоящий шлюз — по ключу идемпотентности). Сообщения из `payments.dlq` можно вернуть в работу, прочитав тело из DLQ и опубликовав его в `payments.new` (`docker compose exec rabbitmq rabbitmqadmin get messages --queue payments.dlq`, `get` удаляет сообщение из DLQ, поэтому сохраните тело, затем `docker compose exec rabbitmq rabbitmqadmin publish message --routing-key payments.new --payload '<тело>'`), счётчик попыток при этом начинается заново.
 
 ## Гарантии
 
