@@ -3,7 +3,7 @@ from typing import Annotated, Protocol
 
 from fastapi import APIRouter
 
-{{ imports }}
+{{ imports | replace('from typing import Union\n', '') }}
 
 {% macro params(op, annotated) -%}
     {%- for p in op.parameters -%}

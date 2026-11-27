@@ -86,7 +86,7 @@ Webhook — `POST webhook_url` с телом `{"payment_id", "status", "amount",
 
 ## Контракт порядка
 
-Опциональная фича: сервис не упорядочивает платежи, а передаёт процессору данные для упорядочивания. Настройка `ORDERING_KEY_POINTER` указывает скаляр внутри `metadata` (строка или целое число) — это ключ. Для платежа с ключом сервис выдаёт номер `seq`, и пара `{key, seq}` идёт в сообщении `payments.new`. API, `openapi.yaml` и webhook не меняются, `seq` наружу не отдаётся. Без настройки, а также если по указателю нет подходящего значения, сообщение остаётся прежним: `{"payment_id": "…"}`.
+Опциональная фича: сервис не упорядочивает платежи, а передаёт процессору данные для упорядочивания. Настройка `ORDERING_KEY_POINTER` указывает скаляр внутри `metadata` (строка или целое число) — это ключ. Для платежа с ключом сервис выдаёт номер `seq`, и пара `{key, seq}` идёт в сообщении `payments.new`. API, `src/payments/api/openapi.yaml` и webhook не меняются, `seq` наружу не отдаётся. Без настройки, а также если по указателю нет подходящего значения, сообщение остаётся прежним: `{"payment_id": "…"}`.
 
 ```
 POST /api/v1/payments
@@ -243,9 +243,9 @@ make e2e         # весь стек с WireMock и newman
 
 ## Spec-first
 
-Контракт — `openapi.yaml`, роуты и модели в `src/payments/api/generated` генерируются, руками не правятся.
+Контракт — `src/payments/api/openapi.yaml`, роуты и модели в `src/payments/api/generated` генерируются, руками не правятся.
 
-1. Измените `openapi.yaml`.
+1. Измените `src/payments/api/openapi.yaml`.
 2. `make gen` — перегенерирует код (fastapi-codegen, шаблоны в `codegen/`).
 3. Реализуйте изменения в `src/payments/api/handlers.py`.
 4. `make check-gen` заново генерирует код и падает, если появился diff в `src/payments/api/generated`: закоммитьте результат `make gen`.
