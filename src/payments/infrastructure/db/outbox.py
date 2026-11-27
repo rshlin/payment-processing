@@ -6,6 +6,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from payments.infrastructure.db.tables import outbox
 
+PAYMENT_CREATED = "payment.created"
+
 
 class OutboxStore:
     def __init__(self, session: AsyncSession) -> None:

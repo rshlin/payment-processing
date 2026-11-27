@@ -19,10 +19,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from payments.domain import Currency, Money, Payment, PaymentStatus
 from payments.infrastructure.db.ordering import ordering_key
+from payments.infrastructure.db.outbox import PAYMENT_CREATED
 from payments.infrastructure.db.tables import ordering_sequences, outbox, payments
-from payments.infrastructure.messaging.messages import payload
-
-PAYMENT_CREATED = "payment.created"
 
 
 def _to_row(payment: Payment, idempotency_key: str, request_hash: str) -> dict[str, Any]:
@@ -78,7 +76,7 @@ def _upsert_seq(key: str, payment_row: CTE) -> CTE:
 
 
 def _insert_outbox(payment: Payment, payment_row: CTE, key: str | None) -> Insert:
-    message: ColumnElement[Any] = literal(payload(payment.id), JSONB)
+    message: ColumnElement[Any] = literal({"payment_id": str(payment.id)}, JSONB)
     source: Select[Any] = select(payment_row.c.id, literal(PAYMENT_CREATED))
     if key is not None:
         seq = _upsert_seq(key, payment_row)
