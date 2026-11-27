@@ -32,6 +32,7 @@ gen:
 	uv run fastapi-codegen --input src/payments/api/openapi.yaml --output src/payments/api/generated \
 		--template-dir codegen --output-model-type pydantic_v2.BaseModel --python-version 3.13 \
 		--use-annotated --strict-nullable --disable-timestamp
+	uv run ruff check --fix --select F401 src/payments/api/generated
 	uv run ruff format src/payments/api/generated
 
 check-gen:
