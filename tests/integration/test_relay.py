@@ -3,8 +3,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from payments.domain.payment import PaymentCreated
-from payments.infrastructure.db.outbox import OutboxStore
+from payments.infrastructure.db.repository import SqlPaymentRepository
 from payments.infrastructure.db.tables import outbox
 from payments.infrastructure.messaging.relay import OutboxRelay
 from tests.fakes import new_payment
@@ -22,10 +21,9 @@ class FailingBroker:
 async def test_only_confirmed_rows_are_marked_published(
     session_factory: async_sessionmaker[AsyncSession],
 ) -> None:
-    async with session_factory() as session, session.begin():
-        await OutboxStore(session).append(
-            (PaymentCreated(new_payment().id), None) for _ in range(3)
-        )
+    repository = SqlPaymentRepository(session_factory)
+    for key in ("key-1", "key-2", "key-3"):
+        await repository.create(new_payment(), idempotency_key=key, request_hash="0" * 64)
     async with session_factory() as session:
         ids = (await session.execute(select(outbox.c.id).order_by(outbox.c.id))).scalars().all()
 

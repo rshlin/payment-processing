@@ -7,8 +7,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from payments.application.use_cases import CreatePayment, CreatePaymentCommand
 from payments.domain import Currency
+from payments.infrastructure.db.repository import SqlPaymentRepository
 from payments.infrastructure.db.tables import ordering_sequences, outbox
-from payments.infrastructure.db.uow import SqlUnitOfWork
 from tests.fakes import fixed_clock
 
 
@@ -27,7 +27,7 @@ def create_use_case(
     session_factory: async_sessionmaker[AsyncSession], pointer: str | None = "/account_id"
 ) -> CreatePayment:
     return CreatePayment(
-        lambda: SqlUnitOfWork(session_factory, ordering_key_pointer=pointer), fixed_clock
+        SqlPaymentRepository(session_factory, ordering_key_pointer=pointer), fixed_clock
     )
 
 

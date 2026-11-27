@@ -1,5 +1,4 @@
 from collections.abc import AsyncIterator
-from functools import partial
 from typing import Any
 from uuid import uuid4
 
@@ -9,7 +8,7 @@ import pytest
 from payments.api.app import create_app
 from payments.api.handlers import PaymentHandlers
 from payments.application.use_cases import CreatePayment, GetPayment
-from tests.fakes import InMemoryStore, InMemoryUnitOfWork, fixed_clock
+from tests.fakes import InMemoryPaymentRepository, fixed_clock
 
 AUTH = {"X-API-Key": "k"}
 BODY: dict[str, Any] = {
@@ -23,8 +22,8 @@ BODY: dict[str, Any] = {
 
 @pytest.fixture
 async def client() -> AsyncIterator[httpx.AsyncClient]:
-    uow = partial(InMemoryUnitOfWork, InMemoryStore())
-    handlers = PaymentHandlers(CreatePayment(uow, fixed_clock), GetPayment(uow))
+    store = InMemoryPaymentRepository()
+    handlers = PaymentHandlers(CreatePayment(store, fixed_clock), GetPayment(store))
     transport = httpx.ASGITransport(app=create_app(handlers, "k"))
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as http:
         yield http

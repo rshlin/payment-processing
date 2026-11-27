@@ -9,7 +9,7 @@ from faststream import FastStream
 from payments.application.use_cases import ProcessPayment
 from payments.infrastructure.config import Settings
 from payments.infrastructure.db.engine import make_session_factory
-from payments.infrastructure.db.uow import SqlUnitOfWork
+from payments.infrastructure.db.repository import SqlPaymentRepository
 from payments.infrastructure.gateway import EmulatedGateway
 from payments.infrastructure.messaging.broker import make_broker
 from payments.infrastructure.messaging.subscriber import register_subscriber
@@ -23,7 +23,7 @@ def app() -> FastStream:
     broker = make_broker(settings.rabbitmq_url, settings.consumer_prefetch)
     http = httpx.AsyncClient(timeout=settings.webhook_timeout)
     process = ProcessPayment(
-        partial(SqlUnitOfWork, make_session_factory(settings.database_url)),
+        SqlPaymentRepository(make_session_factory(settings.database_url)),
         EmulatedGateway(
             settings.gateway_min_delay, settings.gateway_max_delay, settings.gateway_success_rate
         ),

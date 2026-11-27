@@ -1,30 +1,15 @@
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from typing import Any
 
-from sqlalchemy import Row, func, insert, select, update
+from sqlalchemy import Row, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from payments.application.ports import Ordering
-from payments.domain.payment import PaymentCreated
 from payments.infrastructure.db.tables import outbox
-from payments.infrastructure.messaging.messages import payload
 
 
 class OutboxStore:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
-
-    async def append(self, items: Iterable[tuple[PaymentCreated, Ordering | None]]) -> None:
-        rows = [
-            {
-                "aggregate_id": event.payment_id,
-                "event_type": event.type,
-                "payload": payload(event, ordering),
-            }
-            for event, ordering in items
-        ]
-        if rows:
-            await self._session.execute(insert(outbox), rows)
 
     async def claim_batch(self, limit: int) -> Sequence[Row[int, str, dict[str, Any]]]:
         result = await self._session.execute(

@@ -10,7 +10,7 @@ from payments.application.ports import (
     Clock,
     Ordering,
     PaymentGateway,
-    UnitOfWorkFactory,
+    PaymentRepository,
     WebhookNotifier,
 )
 from payments.domain import Currency, Money, Payment, PaymentStatus
@@ -38,9 +38,8 @@ def _fingerprint(cmd: CreatePaymentCommand, money: Money) -> str:
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
-async def _load(uow: UnitOfWorkFactory, payment_id: UUID) -> Payment:
-    async with uow() as unit:
-        payment = await unit.payments.get(payment_id)
+async def _load(payments: PaymentRepository, payment_id: UUID) -> Payment:
+    payment = await payments.get(payment_id)
     if payment is None:
         raise PaymentNotFoundError(f"payment {payment_id} not found")
     return payment
@@ -48,7 +47,7 @@ async def _load(uow: UnitOfWorkFactory, payment_id: UUID) -> Payment:
 
 @dataclass(frozen=True)
 class CreatePayment:
-    uow: UnitOfWorkFactory
+    payments: PaymentRepository
     clock: Clock
 
     async def __call__(self, cmd: CreatePaymentCommand) -> Payment:
@@ -61,16 +60,11 @@ class CreatePayment:
             webhook_url=cmd.webhook_url,
             now=self.clock(),
         )
-        async with self.uow() as unit:
-            if await unit.payments.add(
-                payment, idempotency_key=cmd.idempotency_key, request_hash=request_hash
-            ):
-                await unit.commit()
-                return payment
-            existing = await unit.payments.get_by_idempotency_key(cmd.idempotency_key)
-        if existing is None:
-            raise RuntimeError("idempotency key is missing after a failed add")
-        stored, stored_hash = existing
+        if await self.payments.create(
+            payment, idempotency_key=cmd.idempotency_key, request_hash=request_hash
+        ):
+            return payment
+        stored, stored_hash = await self.payments.get_by_idempotency_key(cmd.idempotency_key)
         if stored_hash != request_hash:
             raise IdempotencyConflictError("idempotency key was used with a different request body")
         return stored
@@ -78,30 +72,27 @@ class CreatePayment:
 
 @dataclass(frozen=True)
 class GetPayment:
-    uow: UnitOfWorkFactory
+    payments: PaymentRepository
 
     async def __call__(self, payment_id: UUID) -> Payment:
-        return await _load(self.uow, payment_id)
+        return await _load(self.payments, payment_id)
 
 
 @dataclass(frozen=True)
 class ProcessPayment:
-    uow: UnitOfWorkFactory
+    payments: PaymentRepository
     gateway: PaymentGateway
     notifier: WebhookNotifier
     clock: Clock
 
     async def __call__(self, payment_id: UUID, ordering: Ordering | None) -> None:
-        payment = await _load(self.uow, payment_id)
+        payment = await _load(self.payments, payment_id)
         if payment.status is PaymentStatus.PENDING:
             payment = await self._settle(payment, ordering)
         await self.notifier.notify(payment)
 
     async def _settle(self, payment: Payment, ordering: Ordering | None) -> Payment:
-        # The gateway is called outside any unit so no transaction is held meanwhile.
         payment.complete(succeeded=await self.gateway.charge(payment, ordering), now=self.clock())
-        async with self.uow() as unit:
-            if await unit.payments.save_outcome(payment):
-                await unit.commit()
-                return payment
-        return await _load(self.uow, payment.id)
+        if await self.payments.save_outcome(payment):
+            return payment
+        return await _load(self.payments, payment.id)

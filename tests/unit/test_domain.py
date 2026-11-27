@@ -7,7 +7,6 @@ from payments.domain import (
     InvalidAmountError,
     InvalidTransitionError,
     Money,
-    PaymentCreated,
     PaymentStatus,
 )
 from tests.fakes import NOW, new_payment
@@ -23,13 +22,11 @@ def test_money_rejects_invalid_amounts(amount: Decimal) -> None:
         Money(amount, Currency.USD)
 
 
-def test_create_is_pending_and_records_event() -> None:
+def test_create_is_pending() -> None:
     payment = new_payment()
 
     assert payment.status is PaymentStatus.PENDING
     assert payment.processed_at is None
-    assert payment.pull_events() == [PaymentCreated(payment.id)]
-    assert payment.pull_events() == []
 
 
 @pytest.mark.parametrize(

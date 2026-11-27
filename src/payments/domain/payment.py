@@ -1,7 +1,7 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
-from typing import Any, ClassVar
+from typing import Any
 from uuid import UUID, uuid4
 
 from payments.domain.errors import InvalidTransitionError
@@ -14,13 +14,6 @@ class PaymentStatus(StrEnum):
     FAILED = "failed"
 
 
-@dataclass(frozen=True)
-class PaymentCreated:
-    type: ClassVar[str] = "payment.created"
-
-    payment_id: UUID
-
-
 @dataclass
 class Payment:
     id: UUID
@@ -31,7 +24,6 @@ class Payment:
     webhook_url: str
     created_at: datetime
     processed_at: datetime | None
-    _events: list[PaymentCreated] = field(default_factory=list, repr=False, compare=False)
 
     @classmethod
     def create(
@@ -43,7 +35,7 @@ class Payment:
         webhook_url: str,
         now: datetime,
     ) -> "Payment":
-        payment = cls(
+        return cls(
             id=uuid4(),
             money=money,
             description=description,
@@ -53,15 +45,9 @@ class Payment:
             created_at=now,
             processed_at=None,
         )
-        payment._events.append(PaymentCreated(payment.id))
-        return payment
 
     def complete(self, *, succeeded: bool, now: datetime) -> None:
         if self.status is not PaymentStatus.PENDING:
             raise InvalidTransitionError(f"payment {self.id} is already {self.status}")
         self.status = PaymentStatus.SUCCEEDED if succeeded else PaymentStatus.FAILED
         self.processed_at = now
-
-    def pull_events(self) -> list[PaymentCreated]:
-        events, self._events = self._events, []
-        return events
