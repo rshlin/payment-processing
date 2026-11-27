@@ -28,7 +28,7 @@ async def test_only_confirmed_rows_are_marked_published(
     async with session_factory() as session:
         ids = (await session.execute(select(outbox.c.id).order_by(outbox.c.id))).scalars().all()
 
-    relay = OutboxRelay(session_factory, FailingBroker(str(ids[1])), 10, 0)  # type: ignore[arg-type]
+    relay = OutboxRelay(session_factory, FailingBroker(str(ids[1])), 10, 0, 5)  # type: ignore[arg-type]
     assert await relay.publish_batch() == 2
 
     async with session_factory() as session:
@@ -58,7 +58,7 @@ async def test_parallel_relays_publish_each_row_once(
         await repository.create(new_payment(), idempotency_key=key, request_hash="0" * 64)
     broker = BarrierBroker(20)
 
-    relays = [OutboxRelay(session_factory, broker, 10, 0) for _ in range(2)]  # type: ignore[arg-type]
+    relays = [OutboxRelay(session_factory, broker, 10, 0, 5) for _ in range(2)]  # type: ignore[arg-type]
     await asyncio.wait_for(asyncio.gather(*(relay.publish_batch() for relay in relays)), 5)
 
     async with session_factory() as session:

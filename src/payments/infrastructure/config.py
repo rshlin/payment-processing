@@ -12,8 +12,9 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+asyncpg://payments:payments@localhost:55432/payments"
     rabbitmq_url: str = "amqp://guest:guest@localhost:5672/"
     api_key: SecretStr = SecretStr("dev-secret")
-    outbox_poll_interval: float = 0.5
-    outbox_batch_size: int = 100
+    outbox_poll_interval: float = Field(default=0.5, gt=0)
+    outbox_batch_size: int = Field(default=100, ge=1)
+    outbox_publish_timeout: float = Field(default=5.0, gt=0)
     max_attempts: int = Field(default=3, ge=1)
     retry_base_delay: float = 1.0
     consumer_prefetch: int = Field(default=10, ge=1)

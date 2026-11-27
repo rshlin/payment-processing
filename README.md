@@ -125,6 +125,7 @@ payments.new  →  {"payment_id": "…", "ordering": {"key": "acc-42", "seq": 7}
 | `API_KEY`               | `dev-secret` | значение заголовка `X-API-Key`                            |
 | `OUTBOX_POLL_INTERVAL`  | `0.5`        | пауза relay при пустом outbox, с                          |
 | `OUTBOX_BATCH_SIZE`     | `100`        | строк outbox за один проход relay                         |
+| `OUTBOX_PUBLISH_TIMEOUT` | `5.0`       | таймаут подтверждения публикации relay, с                 |
 | `MAX_ATTEMPTS`          | `3`          | всего попыток обработки, затем `payments.dlq` (минимум 1) |
 | `RETRY_BASE_DELAY`      | `1.0`        | задержка `payments.retry.n` = `base * 2^(n-1)`, с         |
 | `CONSUMER_PREFETCH`     | `10`         | сколько сообщений consumer обрабатывает одновременно (минимум 1) |

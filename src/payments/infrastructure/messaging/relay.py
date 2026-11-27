@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import logging
 
 from faststream.rabbit import RabbitBroker
@@ -17,11 +18,13 @@ class OutboxRelay:
         broker: RabbitBroker,
         batch_size: int,
         poll_interval: float,
+        publish_timeout: float,
     ) -> None:
         self._session_factory = session_factory
         self._broker = broker
         self._batch_size = batch_size
         self._poll_interval = poll_interval
+        self._publish_timeout = publish_timeout
 
     async def publish_batch(self) -> int:
         async with self._session_factory() as session, session.begin():
@@ -35,6 +38,7 @@ class OutboxRelay:
                         routing_key=NEW,
                         message_id=str(row.id),
                         persist=True,
+                        timeout=self._publish_timeout,
                     )
                     for row in rows
                 ),
@@ -50,12 +54,13 @@ class OutboxRelay:
                 await store.mark_published(confirmed)
         return len(confirmed)
 
-    async def run(self) -> None:
-        while True:
+    async def run(self, stop: asyncio.Event) -> None:
+        while not stop.is_set():
             try:
                 published = await self.publish_batch()
             except Exception:
                 logger.exception("outbox relay batch failed")
                 published = 0
             if not published:
-                await asyncio.sleep(self._poll_interval)
+                with contextlib.suppress(TimeoutError):
+                    await asyncio.wait_for(stop.wait(), self._poll_interval)
