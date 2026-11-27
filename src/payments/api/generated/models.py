@@ -39,7 +39,7 @@ class CreatePaymentRequest(BaseModel):
     webhook_url: Annotated[
         str,
         Field(
-            pattern="^https?://([^\\s/?#@]+@)?(\\[[0-9A-Fa-f:.]+\\]|[^\\s/?#@\\[\\]:]+)(:\\d{1,5})?([/?#]\\S*)?$"
+            pattern="^https?://([^\\s\\x00/?#@]+@)?(\\[[0-9A-Fa-f:.]+\\]|[^\\s\\x00/?#@\\[\\]:]+)(:\\d{1,5})?([/?#][^\\s\\x00]*)?$"
         ),
     ]
 

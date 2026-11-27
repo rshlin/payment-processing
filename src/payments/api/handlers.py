@@ -1,25 +1,9 @@
-import math
 from dataclasses import dataclass
-from typing import Any
 from uuid import UUID
-
-from fastapi.exceptions import RequestValidationError
 
 from payments.api.generated.models import CreatePaymentRequest, PaymentAccepted, PaymentDetails
 from payments.application.use_cases import CreatePayment, CreatePaymentCommand, GetPayment
 from payments.domain import Currency
-
-
-def _unstorable(value: Any) -> str | None:
-    if isinstance(value, str):
-        return "NUL character" if "\x00" in value else None
-    if isinstance(value, float):
-        return None if math.isfinite(value) else "non-finite number"
-    if isinstance(value, dict):
-        return next((e for item in (*value, *value.values()) if (e := _unstorable(item))), None)
-    if isinstance(value, list):
-        return next((e for item in value if (e := _unstorable(item))), None)
-    return None
 
 
 @dataclass(frozen=True)
@@ -30,10 +14,6 @@ class PaymentHandlers:
     async def create_payment(
         self, idempotency_key: str, body: CreatePaymentRequest
     ) -> PaymentAccepted:
-        if problem := _unstorable(body.metadata):
-            raise RequestValidationError(
-                [{"type": "value_error", "loc": ("body", "metadata"), "msg": problem}]
-            )
         payment = await self.create(
             CreatePaymentCommand(
                 idempotency_key=idempotency_key,

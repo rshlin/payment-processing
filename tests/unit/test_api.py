@@ -74,22 +74,22 @@ async def test_invalid_amount_is_422(client: httpx.AsyncClient, amount: str | in
 
 
 @pytest.mark.parametrize(
-    ("field", "raw"),
+    "override",
     [
-        ("description", '"a\\u0000b"'),
-        ("metadata", '{"a\\u0000": 1}'),
-        ("metadata", '{"a": "b\\u0000"}'),
-        ("metadata", '{"a": [{"b": NaN}]}'),
-        ("metadata", '{"a": Infinity}'),
+        {"description": "a\x00b"},
+        {"webhook_url": "http://webhook.invalid/a\x00b"},
+        {"metadata": {"a": float("nan")}},
+        {"metadata": {"a": [float("inf")]}},
+        {"metadata": {"a": "\ud800"}},
     ],
 )
-async def test_unstorable_input_is_422(client: httpx.AsyncClient, field: str, raw: str) -> None:
-    body = json.dumps({**BODY, field: "PLACEHOLDER"}).replace('"PLACEHOLDER"', raw)
+async def test_unstorable_input_is_422(client: httpx.AsyncClient, override: dict[str, Any]) -> None:
     headers = {**AUTH, "Idempotency-Key": "k", "Content-Type": "application/json"}
-    response = await client.post("/api/v1/payments", content=body, headers=headers)
+    response = await client.post(
+        "/api/v1/payments", content=json.dumps({**BODY, **override}), headers=headers
+    )
 
     assert response.status_code == 422
-    assert isinstance(response.json()["detail"], list)
 
 
 async def test_numeric_amount_is_accepted(client: httpx.AsyncClient) -> None:

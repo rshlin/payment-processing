@@ -5,6 +5,7 @@ from typing import Annotated, Protocol
 from uuid import UUID
 
 from fastapi import APIRouter, Header
+from fastapi.routing import APIRoute
 
 from .models import CreatePaymentRequest, Error, PaymentAccepted, PaymentDetails
 
@@ -17,8 +18,8 @@ class PaymentsApi(Protocol):
     async def get_payment(self, payment_id: UUID) -> PaymentDetails: ...
 
 
-def build_router(api: PaymentsApi) -> APIRouter:
-    router = APIRouter()
+def build_router(api: PaymentsApi, route_class: type[APIRoute] = APIRoute) -> APIRouter:
+    router = APIRouter(route_class=route_class)
 
     @router.post(
         "/api/v1/payments",

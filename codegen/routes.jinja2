@@ -2,6 +2,7 @@
 from typing import Annotated, Protocol
 
 from fastapi import APIRouter
+from fastapi.routing import APIRoute
 
 {{ imports }}
 
@@ -31,8 +32,8 @@ class PaymentsApi(Protocol):
     async def {{ op.function_name }}(self, {{ params(op, false) }}) -> {{ op.response }}: ...
     {% endfor %}
 
-def build_router(api: PaymentsApi) -> APIRouter:
-    router = APIRouter()
+def build_router(api: PaymentsApi, route_class: type[APIRoute] = APIRoute) -> APIRouter:
+    router = APIRouter(route_class=route_class)
     {% for op in operations %}
 
     @router.{{ op.method }}(
