@@ -21,7 +21,7 @@ def app() -> FastStream:
     settings = Settings()
     logging.basicConfig(level=settings.log_level)
     broker = make_broker(settings.rabbitmq_url, settings.consumer_prefetch)
-    engine = create_async_engine(settings.database_url)
+    engine = create_async_engine(settings.database_url, pool_pre_ping=True)
     http = httpx.AsyncClient(timeout=settings.webhook_timeout)
     process = ProcessPayment(
         SqlPaymentRepository(async_sessionmaker(engine)),

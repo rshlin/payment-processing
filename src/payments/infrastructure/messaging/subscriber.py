@@ -4,6 +4,7 @@ from http import HTTPStatus
 import httpx
 from faststream import AckPolicy
 from faststream.rabbit import RabbitBroker, RabbitMessage
+from sqlalchemy.exc import InterfaceError, OperationalError
 
 from payments.application.errors import PaymentNotFoundError
 from payments.application.use_cases import ProcessPayment
@@ -35,6 +36,10 @@ def _is_permanent(exc: Exception) -> bool:
     return False
 
 
+def _is_infrastructure(exc: Exception) -> bool:
+    return isinstance(exc, InterfaceError | OperationalError | OSError)
+
+
 def register_subscriber(broker: RabbitBroker, process: ProcessPayment, max_attempts: int) -> None:
     @broker.subscriber(NEW_QUEUE, PAYMENTS_EXCHANGE, ack_policy=AckPolicy.REJECT_ON_ERROR)
     async def handle(body: PaymentMessage, message: RabbitMessage) -> None:
@@ -43,12 +48,14 @@ def register_subscriber(broker: RabbitBroker, process: ProcessPayment, max_attem
             await process(body.payment_id, body.ordering)
         except Exception as exc:
             logger.exception("payment %s failed on attempt %d", body.payment_id, attempt)
+            infrastructure = _is_infrastructure(exc) and max_attempts > 1
+            routed = min(attempt, max_attempts - 1) if infrastructure else attempt
             await broker.publish(
                 body.model_dump(mode="json", exclude_none=True),
                 exchange=EXCHANGE,
-                routing_key=DLQ if _is_permanent(exc) else next_route(attempt, max_attempts),
+                routing_key=DLQ if _is_permanent(exc) else next_route(routed, max_attempts),
                 headers={
-                    ATTEMPT_HEADER: attempt + 1,
+                    ATTEMPT_HEADER: attempt if infrastructure else attempt + 1,
                     LAST_ERROR_HEADER: f"{type(exc).__name__}: {exc}"[:LAST_ERROR_LIMIT],
                 },
                 message_id=message.message_id,

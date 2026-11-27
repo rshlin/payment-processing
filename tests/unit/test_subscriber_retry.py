@@ -42,7 +42,7 @@ async def harness() -> AsyncIterator[Harness]:
     broker = RabbitBroker()
     register_subscriber(broker, process, MAX_ATTEMPTS)
     result = Harness(broker, process)
-    for name in (retry_queue(1), DLQ):
+    for name in (retry_queue(1), retry_queue(MAX_ATTEMPTS - 1), DLQ):
         capture(broker, result, name)
     async with TestRabbitBroker(broker):
         yield result
@@ -88,3 +88,12 @@ async def test_permanent_error_goes_to_dlq_without_retry(harness: Harness) -> No
 
     ((queue, _),) = harness.republished
     assert queue == DLQ
+
+
+async def test_database_outage_retries_without_consuming_attempt(harness: Harness) -> None:
+    harness.process.side_effect = ConnectionRefusedError("postgres down")
+    await harness.deliver(str(uuid4()), {ATTEMPT_HEADER: MAX_ATTEMPTS})
+
+    ((queue, sent),) = harness.republished
+    assert queue == retry_queue(MAX_ATTEMPTS - 1)
+    assert sent.headers[ATTEMPT_HEADER] == MAX_ATTEMPTS

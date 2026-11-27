@@ -76,7 +76,7 @@ flowchart LR
 
 Ошибки, повтор которых бессмыслен (`PaymentNotFoundError` и ответы webhook 4xx, кроме 408 и 429), попадают в `payments.dlq` сразу, без повторных попыток.
 
-Не только недоступный webhook, но и любой другой сбой дольше окна ретраев (например, недоступная БД) заканчивается в `payments.dlq`, а платёж остаётся `pending`; вернуть такие сообщения в работу можно, прочитав тело из DLQ и опубликовав его в `payments.new` (`docker compose exec rabbitmq rabbitmqadmin get messages --queue payments.dlq`, `get` удаляет сообщение из DLQ, поэтому сохраните тело, затем `docker compose exec rabbitmq rabbitmqadmin publish message --routing-key payments.new --payload '<тело>'`), счётчик попыток при этом начинается заново.
+Инфраструктурные сбои (БД недоступна) повторяются без расхода попыток, пока БД не вернётся, а повторный вызов шлюза для того же `payment_id` получает прежний итог шлюза (эмулятор — в пределах окна дедупликации, настоящий шлюз — по ключу идемпотентности); сообщения, попавшие в `payments.dlq`, можно вернуть в работу можно, прочитав тело из DLQ и опубликовав его в `payments.new` (`docker compose exec rabbitmq rabbitmqadmin get messages --queue payments.dlq`, `get` удаляет сообщение из DLQ, поэтому сохраните тело, затем `docker compose exec rabbitmq rabbitmqadmin publish message --routing-key payments.new --payload '<тело>'`), счётчик попыток при этом начинается заново.
 
 ## Гарантии
 
