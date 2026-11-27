@@ -48,7 +48,7 @@ sequenceDiagram
     R->>DB: SELECT ... FOR UPDATE SKIP LOCKED
     R->>MQ: payments.new, ждёт publisher confirm
     R->>DB: published_at = now()
-    MQ->>W: {"payment_id": ...}, x-attempt
+    MQ->>W: {"payment_id": ...}
     W->>W: шлюз 2-5 с, 90% succeeded
     W->>DB: pending → succeeded | failed
     W->>C: POST webhook_url
