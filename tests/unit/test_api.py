@@ -64,11 +64,20 @@ async def test_conflicting_replay_is_409(client: httpx.AsyncClient) -> None:
     assert conflict.status_code == 409
 
 
-@pytest.mark.parametrize("amount", ["0", "1.001"])
-async def test_invalid_amount_is_422(client: httpx.AsyncClient, amount: str) -> None:
+@pytest.mark.parametrize("amount", ["0", "1.001", -1, "abc"])
+async def test_invalid_amount_is_422(client: httpx.AsyncClient, amount: str | int) -> None:
     response = await _create(client, {**BODY, "amount": amount})
 
     assert response.status_code == 422
+    assert isinstance(response.json()["detail"], list)
+
+
+async def test_numeric_amount_is_accepted(client: httpx.AsyncClient) -> None:
+    created = await _create(client, {**BODY, "amount": 100.5})
+    fetched = await client.get(f"/api/v1/payments/{created.json()['payment_id']}", headers=AUTH)
+
+    assert created.status_code == 202
+    assert fetched.json()["amount"] == "100.50"
 
 
 async def test_unknown_payment_is_404(client: httpx.AsyncClient) -> None:

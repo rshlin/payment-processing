@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated, Any, Dict, Optional
 from uuid import UUID
@@ -23,7 +24,7 @@ class PaymentStatus(StrEnum):
 
 
 class CreatePaymentRequest(BaseModel):
-    amount: Annotated[str, Field(pattern="^\\d{1,16}(\\.\\d{1,2})?$")]
+    amount: Annotated[Decimal, Field(gt=0, lt=10000000000000000, multiple_of=0.01)]
     currency: Currency
     description: Annotated[str, Field(max_length=255)]
     metadata: Dict[str, Any] = {}

@@ -1,5 +1,4 @@
 from dataclasses import dataclass
-from decimal import Decimal
 from uuid import UUID
 
 from payments.api.generated.models import CreatePaymentRequest, PaymentAccepted, PaymentDetails
@@ -18,7 +17,7 @@ class PaymentHandlers:
         payment = await self.create(
             CreatePaymentCommand(
                 idempotency_key=idempotency_key,
-                amount=Decimal(body.amount),
+                amount=body.amount,
                 currency=Currency(body.currency),
                 description=body.description,
                 metadata=body.metadata,
