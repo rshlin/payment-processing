@@ -132,7 +132,7 @@ payments.new  →  {"payment_id": "…", "ordering": {"key": "acc-42", "seq": 7}
 | `WEBHOOK_TIMEOUT`       | `5.0`        | таймаут запроса webhook, с                                |
 | `ORDERING_KEY_POINTER`  | не задана    | JSON Pointer (RFC 6901) к ключу порядка в `metadata`, например `/account_id`; без значения фича выключена |
 
-Задержки retry заданы в аргументах очередей (`x-message-ttl`): после смены `RETRY_BASE_DELAY` или `MAX_ATTEMPTS` пересоздайте брокер (`make down`), иначе RabbitMQ откажет в повторном объявлении очередей (406).
+Задержки retry заданы в аргументах очередей (`x-message-ttl`): после смены `RETRY_BASE_DELAY` пересоздайте брокер (`make down`), иначе RabbitMQ откажет в повторном объявлении очередей (406).
 
 Порты на хосте (переопределяются переменными окружения): `API_PORT=8000`, `POSTGRES_PORT=55432`, `RABBITMQ_PORT=5672`, `RABBITMQ_MGMT_PORT=15672`, `WIREMOCK_PORT=18080`.
 
