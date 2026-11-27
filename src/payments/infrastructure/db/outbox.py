@@ -13,9 +13,9 @@ class OutboxStore:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    async def claim_batch(self, limit: int) -> Sequence[Row[int, str, dict[str, Any]]]:
+    async def claim_batch(self, limit: int) -> Sequence[Row[int, dict[str, Any]]]:
         result = await self._session.execute(
-            select(outbox.c.id, outbox.c.event_type, outbox.c.payload)
+            select(outbox.c.id, outbox.c.payload)
             .where(outbox.c.published_at.is_(None))
             .order_by(outbox.c.id)
             .limit(limit)

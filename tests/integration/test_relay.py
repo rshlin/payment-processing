@@ -36,13 +36,17 @@ async def test_only_confirmed_rows_are_marked_published(
     assert {row.id for row in rows if row.published_at is None} == {ids[1]}
 
 
-class RecordingBroker:
-    def __init__(self) -> None:
+class BarrierBroker:
+    def __init__(self, expected: int) -> None:
         self.published: list[str] = []
+        self._expected = expected
+        self._all_claimed = asyncio.Event()
 
     async def publish(self, *_: Any, message_id: str, **__: Any) -> None:
-        await asyncio.sleep(0.01)
         self.published.append(message_id)
+        if len(self.published) >= self._expected:
+            self._all_claimed.set()
+        await self._all_claimed.wait()
 
 
 async def test_parallel_relays_publish_each_row_once(
@@ -52,10 +56,10 @@ async def test_parallel_relays_publish_each_row_once(
     for number in range(20):
         key = f"key-{number}"
         await repository.create(new_payment(), idempotency_key=key, request_hash="0" * 64)
-    broker = RecordingBroker()
+    broker = BarrierBroker(20)
 
     relays = [OutboxRelay(session_factory, broker, 10, 0) for _ in range(2)]  # type: ignore[arg-type]
-    await asyncio.gather(*(relay.publish_batch() for relay in relays))
+    await asyncio.wait_for(asyncio.gather(*(relay.publish_batch() for relay in relays)), 5)
 
     async with session_factory() as session:
         rows = (await session.execute(select(outbox.c.id, outbox.c.published_at))).all()
