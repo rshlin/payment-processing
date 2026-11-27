@@ -1,11 +1,10 @@
 from types import TracebackType
 from typing import TYPE_CHECKING, Self
 
-from sqlalchemy import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from payments.infrastructure.db.outbox import OutboxStore
 from payments.infrastructure.db.repository import SqlPaymentRepository
-from payments.infrastructure.db.tables import outbox
 
 if TYPE_CHECKING:
     from payments.domain import Payment
@@ -29,15 +28,6 @@ class SqlUnitOfWork:
         await self._session.close()
 
     async def commit(self) -> None:
-        rows = [
-            {
-                "aggregate_id": event.payment_id,
-                "event_type": event.type,
-                "payload": {"payment_id": str(event.payment_id)},
-            }
-            for payment in self._touched
-            for event in payment.pull_events()
-        ]
-        if rows:
-            await self._session.execute(insert(outbox), rows)
+        events = (event for payment in self._touched for event in payment.pull_events())
+        await OutboxStore(self._session).append(events)
         await self._session.commit()

@@ -2,10 +2,10 @@ import asyncio
 import logging
 
 from faststream.rabbit import RabbitBroker
-from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from payments.infrastructure.db.tables import outbox
+from payments.infrastructure.db.outbox import OutboxStore
+from payments.infrastructure.messaging.messages import ATTEMPT_HEADER
 from payments.infrastructure.messaging.topology import EXCHANGE, ROUTES
 
 logger = logging.getLogger(__name__)
@@ -26,31 +26,31 @@ class OutboxRelay:
 
     async def publish_batch(self) -> int:
         async with self._session_factory() as session, session.begin():
-            rows = (
-                await session.execute(
-                    select(outbox.c.id, outbox.c.event_type, outbox.c.payload)
-                    .where(outbox.c.published_at.is_(None))
-                    .order_by(outbox.c.id)
-                    .limit(self._batch_size)
-                    .with_for_update(skip_locked=True)
-                )
-            ).all()
-            for row in rows:
-                await self._broker.publish(
-                    row.payload,
-                    exchange=EXCHANGE,
-                    routing_key=ROUTES[row.event_type],
-                    headers={"x-attempt": 1},
-                    message_id=str(row.id),
-                    persist=True,
-                )
-            if rows:
-                await session.execute(
-                    update(outbox)
-                    .where(outbox.c.id.in_([row.id for row in rows]))
-                    .values(published_at=func.now())
-                )
-        return len(rows)
+            store = OutboxStore(session)
+            rows = await store.claim_batch(self._batch_size)
+            results = await asyncio.gather(
+                *(
+                    self._broker.publish(
+                        row.payload,
+                        exchange=EXCHANGE,
+                        routing_key=ROUTES[row.event_type],
+                        headers={ATTEMPT_HEADER: 1},
+                        message_id=str(row.id),
+                        persist=True,
+                    )
+                    for row in rows
+                ),
+                return_exceptions=True,
+            )
+            confirmed = []
+            for row, result in zip(rows, results, strict=True):
+                if isinstance(result, BaseException):
+                    logger.error("outbox row %s not published", row.id, exc_info=result)
+                else:
+                    confirmed.append(row.id)
+            if confirmed:
+                await store.mark_published(confirmed)
+        return len(confirmed)
 
     async def run(self) -> None:
         while True:

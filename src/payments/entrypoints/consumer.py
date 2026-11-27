@@ -5,14 +5,13 @@ from functools import partial
 
 import httpx
 from faststream import FastStream
-from faststream.rabbit import RabbitBroker
-from faststream.rabbit.schemas import Channel
 
 from payments.application.use_cases import ProcessPayment
 from payments.infrastructure.config import Settings
 from payments.infrastructure.db.engine import make_session_factory
 from payments.infrastructure.db.uow import SqlUnitOfWork
 from payments.infrastructure.gateway import EmulatedGateway
+from payments.infrastructure.messaging.broker import make_broker
 from payments.infrastructure.messaging.consumer import register_consumer
 from payments.infrastructure.messaging.topology import declare_topology
 from payments.infrastructure.webhook import HttpWebhookNotifier
@@ -21,7 +20,7 @@ from payments.infrastructure.webhook import HttpWebhookNotifier
 def app() -> FastStream:
     settings = Settings()
     logging.basicConfig(level=settings.log_level)
-    broker = RabbitBroker(settings.rabbitmq_url, default_channel=Channel(on_return_raises=True))
+    broker = make_broker(settings.rabbitmq_url)
     http = httpx.AsyncClient(timeout=settings.webhook_timeout)
     process = ProcessPayment(
         partial(SqlUnitOfWork, make_session_factory(settings.database_url)),
