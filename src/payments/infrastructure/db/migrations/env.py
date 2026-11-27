@@ -10,7 +10,7 @@ from payments.infrastructure.db.tables import metadata
 
 config = context.config
 if config.config_file_name:
-    fileConfig(config.config_file_name, disable_existing_loggers=False)
+    fileConfig(config.config_file_name)
 
 
 def run_migrations(connection: Connection) -> None:
