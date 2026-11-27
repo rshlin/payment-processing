@@ -3,6 +3,15 @@
     "name": "payments e2e",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
+  "variable": [
+    {"key": "baseUrl", "value": "http://localhost:8000"},
+    {"key": "apiKey", "value": "dev-secret"},
+    {"key": "wiremock", "value": "http://localhost:8080"},
+    {"key": "hooks", "value": "http://wiremock:8080"},
+    {"key": "rabbit", "value": "http://localhost:15672"},
+    {"key": "key", "value": ""},
+    {"key": "payment_id", "value": ""}
+  ],
   "event": [
     {
       "listen": "test",
@@ -61,7 +70,7 @@
         "url": "{{baseUrl}}/api/v1/payments",
         "body": {
           "mode": "raw",
-          "raw": "{\"amount\": \"0\", \"currency\": \"USD\", \"description\": \"e2e\", \"webhook_url\": \"{{wiremock}}/hooks/ok\"}",
+          "raw": "{\"amount\": \"0\", \"currency\": \"USD\", \"description\": \"e2e\", \"webhook_url\": \"{{hooks}}/hooks/ok\"}",
           "options": {"raw": {"language": "json"}}
         }
       }
@@ -91,7 +100,7 @@
         "url": "{{baseUrl}}/api/v1/payments",
         "body": {
           "mode": "raw",
-          "raw": "{\"amount\": \"10.00\", \"currency\": \"USD\", \"description\": \"e2e\", \"webhook_url\": \"{{wiremock}}/hooks/ok\"}",
+          "raw": "{\"amount\": \"10.00\", \"currency\": \"USD\", \"description\": \"e2e\", \"webhook_url\": \"{{hooks}}/hooks/ok\"}",
           "options": {"raw": {"language": "json"}}
         }
       }
@@ -113,7 +122,7 @@
         "url": "{{baseUrl}}/api/v1/payments",
         "body": {
           "mode": "raw",
-          "raw": "{\"amount\": \"10.00\", \"currency\": \"USD\", \"description\": \"e2e\", \"webhook_url\": \"{{wiremock}}/hooks/ok\"}",
+          "raw": "{\"amount\": \"10.00\", \"currency\": \"USD\", \"description\": \"e2e\", \"webhook_url\": \"{{hooks}}/hooks/ok\"}",
           "options": {"raw": {"language": "json"}}
         }
       }
@@ -129,7 +138,7 @@
         "url": "{{baseUrl}}/api/v1/payments",
         "body": {
           "mode": "raw",
-          "raw": "{\"amount\": \"20.00\", \"currency\": \"USD\", \"description\": \"e2e\", \"webhook_url\": \"{{wiremock}}/hooks/ok\"}",
+          "raw": "{\"amount\": \"20.00\", \"currency\": \"USD\", \"description\": \"e2e\", \"webhook_url\": \"{{hooks}}/hooks/ok\"}",
           "options": {"raw": {"language": "json"}}
         }
       }
@@ -165,7 +174,7 @@
         "url": "{{baseUrl}}/api/v1/payments",
         "body": {
           "mode": "raw",
-          "raw": "{\"amount\": \"10.00\", \"currency\": \"USD\", \"description\": \"e2e\", \"webhook_url\": \"{{wiremock}}/hooks/flaky\"}",
+          "raw": "{\"amount\": \"10.00\", \"currency\": \"USD\", \"description\": \"e2e\", \"webhook_url\": \"{{hooks}}/hooks/flaky\"}",
           "options": {"raw": {"language": "json"}}
         }
       }
@@ -209,7 +218,7 @@
         "url": "{{baseUrl}}/api/v1/payments",
         "body": {
           "mode": "raw",
-          "raw": "{\"amount\": \"10.00\", \"currency\": \"USD\", \"description\": \"e2e\", \"webhook_url\": \"{{wiremock}}/hooks/down\"}",
+          "raw": "{\"amount\": \"10.00\", \"currency\": \"USD\", \"description\": \"e2e\", \"webhook_url\": \"{{hooks}}/hooks/down\"}",
           "options": {"raw": {"language": "json"}}
         }
       }
