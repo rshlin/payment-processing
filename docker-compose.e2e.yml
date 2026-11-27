@@ -1,4 +1,8 @@
 services:
+  api:
+    environment:
+      ORDERING_KEY_POINTER: /account_id
+
   consumer:
     environment:
       GATEWAY_MIN_DELAY: "0.1"

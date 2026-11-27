@@ -10,7 +10,8 @@
     {"key": "hooks", "value": "http://wiremock:8080"},
     {"key": "rabbit", "value": "http://localhost:15672"},
     {"key": "key", "value": ""},
-    {"key": "payment_id", "value": ""}
+    {"key": "payment_id", "value": ""},
+    {"key": "account_id", "value": ""}
   ],
   "event": [
     {
@@ -209,6 +210,12 @@
     },
     {
       "name": "create payment for /hooks/down",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {"exec": ["pm.collectionVariables.set('account_id', pm.variables.replaceIn('{{$guid}}'));"]}
+        }
+      ],
       "request": {
         "method": "POST",
         "header": [
@@ -218,7 +225,7 @@
         "url": "{{baseUrl}}/api/v1/payments",
         "body": {
           "mode": "raw",
-          "raw": "{\"amount\": \"10.00\", \"currency\": \"USD\", \"description\": \"e2e\", \"webhook_url\": \"{{hooks}}/hooks/down\"}",
+          "raw": "{\"amount\": \"10.00\", \"currency\": \"USD\", \"description\": \"e2e\", \"webhook_url\": \"{{hooks}}/hooks/down\", \"metadata\": {\"account_id\": \"{{account_id}}\"}}",
           "options": {"raw": {"language": "json"}}
         }
       }
@@ -233,6 +240,15 @@
     },
     {
       "name": "wait until payment is dead-lettered",
+      "event": [
+        {
+          "listen": "test",
+          "script": {"exec": [
+            "const m = pm.response.json().find((m) => m.payload.includes(pm.collectionVariables.get('payment_id')));",
+            "if (m) pm.test('dead-lettered message keeps ordering', () => pm.expect(JSON.parse(m.payload).ordering).to.eql({key: pm.collectionVariables.get('account_id'), seq: 1}));"
+          ]}
+        }
+      ],
       "request": {
         "method": "POST",
         "auth": {"type": "basic", "basic": [{"key": "username", "value": "guest"}, {"key": "password", "value": "guest"}]},
