@@ -24,7 +24,8 @@ def create_app(handlers: PaymentsApi, api_key: str) -> FastAPI:
     spec: dict[str, Any] = yaml.safe_load((files("payments.api") / "openapi.yaml").read_text())
     app = FastAPI(title="Payment Processing API")
     app.openapi = lambda: spec  # type: ignore[method-assign]
-    app.include_router(build_router(handlers, StrictJsonRoute), dependencies=[Depends(api_key_guard(api_key))])
+    router = build_router(handlers, StrictJsonRoute)
+    app.include_router(router, dependencies=[Depends(api_key_guard(api_key))])
     app.add_exception_handler(PaymentNotFoundError, _error_handler(404))
     app.add_exception_handler(IdempotencyConflictError, _error_handler(409))
     app.add_exception_handler(DomainError, _error_handler(422))
