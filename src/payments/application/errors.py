@@ -1,6 +1,6 @@
-class PaymentNotFound(Exception):  # noqa: N818
+class PaymentNotFoundError(Exception):
     pass
 
 
-class IdempotencyConflict(Exception):  # noqa: N818
+class IdempotencyConflictError(Exception):
     pass

@@ -22,6 +22,9 @@ COMMAND = CreatePaymentCommand(
 )
 
 
+IDEMPOTENCY = {"idempotency_key": "key-1", "request_hash": "0" * 64}
+
+
 async def count(session_factory: async_sessionmaker[AsyncSession], query: Select[int]) -> int:
     async with session_factory() as session:
         return (await session.execute(query)).scalar_one()
@@ -32,7 +35,7 @@ async def test_commit_writes_payment_and_outbox_atomically(
 ) -> None:
     payment = new_payment()
     async with SqlUnitOfWork(session_factory) as unit:
-        assert await unit.payments.add(payment)
+        assert await unit.payments.add(payment, **IDEMPOTENCY)
         await unit.commit()
 
     async with session_factory() as session:
@@ -47,7 +50,7 @@ async def test_exit_without_commit_writes_nothing(
 ) -> None:
     async def add_then_fail() -> None:
         async with SqlUnitOfWork(session_factory) as unit:
-            await unit.payments.add(new_payment())
+            await unit.payments.add(new_payment(), **IDEMPOTENCY)
             raise RuntimeError("boom")
 
     with pytest.raises(RuntimeError, match="boom"):
@@ -72,7 +75,7 @@ async def test_concurrent_same_key_creates_one_payment(
 async def test_save_outcome_only_once(session_factory: async_sessionmaker[AsyncSession]) -> None:
     payment = new_payment()
     async with SqlUnitOfWork(session_factory) as unit:
-        await unit.payments.add(payment)
+        await unit.payments.add(payment, **IDEMPOTENCY)
         await unit.commit()
     payment.complete(succeeded=True, now=fixed_clock())
 

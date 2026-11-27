@@ -2,9 +2,9 @@ class DomainError(Exception):
     pass
 
 
-class InvalidAmount(DomainError):  # noqa: N818
+class InvalidAmountError(DomainError):
     pass
 
 
-class InvalidTransition(DomainError):  # noqa: N818
+class InvalidTransitionError(DomainError):
     pass

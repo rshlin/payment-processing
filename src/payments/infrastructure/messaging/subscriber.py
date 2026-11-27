@@ -15,7 +15,7 @@ from payments.infrastructure.messaging.topology import (
 logger = logging.getLogger(__name__)
 
 
-def register_consumer(broker: RabbitBroker, process: ProcessPayment, max_attempts: int) -> None:
+def register_subscriber(broker: RabbitBroker, process: ProcessPayment, max_attempts: int) -> None:
     @broker.subscriber(NEW_QUEUE, PAYMENTS_EXCHANGE, ack_policy=AckPolicy.REJECT_ON_ERROR)
     async def handle(body: PaymentMessage, message: RabbitMessage) -> None:
         attempt = int(message.headers.get(ATTEMPT_HEADER, 1))

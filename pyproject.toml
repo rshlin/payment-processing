@@ -82,3 +82,9 @@ forbidden_modules = [
     "faststream",
     "httpx",
 ]
+
+[[tool.importlinter.contracts]]
+name = "API stays free of persistence and messaging"
+type = "forbidden"
+source_modules = ["payments.api"]
+forbidden_modules = ["sqlalchemy", "faststream"]

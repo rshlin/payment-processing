@@ -24,7 +24,7 @@ BODY: dict[str, Any] = {
 
 @pytest.fixture
 async def client() -> AsyncIterator[httpx.AsyncClient]:
-    uow = partial(InMemoryUnitOfWork, dict[UUID, Payment](), list[PaymentCreated]())
+    uow = partial(InMemoryUnitOfWork, dict[UUID, Payment](), list[PaymentCreated](), {})
     handlers = PaymentHandlers(CreatePayment(uow, fixed_clock), GetPayment(uow))
     transport = httpx.ASGITransport(app=create_app(handlers, "k"))
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as http:

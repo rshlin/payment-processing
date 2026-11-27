@@ -15,6 +15,7 @@ class SqlUnitOfWork:
         self._session = session_factory()
         self._touched: list[Payment] = []
         self.payments = SqlPaymentRepository(self._session, self._touched.append)
+        self._outbox = OutboxStore(self._session)
 
     async def __aenter__(self) -> Self:
         return self
@@ -29,5 +30,5 @@ class SqlUnitOfWork:
 
     async def commit(self) -> None:
         events = (event for payment in self._touched for event in payment.pull_events())
-        await OutboxStore(self._session).append(events)
+        await self._outbox.append(events)
         await self._session.commit()

@@ -10,7 +10,7 @@ from payments.domain import Currency, Money, Payment, PaymentStatus
 from payments.infrastructure.db.tables import payments
 
 
-def _to_row(payment: Payment) -> dict[str, Any]:
+def _to_row(payment: Payment, idempotency_key: str, request_hash: str) -> dict[str, Any]:
     return {
         "id": payment.id,
         "amount": payment.money.amount,
@@ -18,8 +18,8 @@ def _to_row(payment: Payment) -> dict[str, Any]:
         "description": payment.description,
         "metadata": payment.metadata,
         "status": payment.status.value,
-        "idempotency_key": payment.idempotency_key,
-        "request_hash": payment.request_hash,
+        "idempotency_key": idempotency_key,
+        "request_hash": request_hash,
         "webhook_url": payment.webhook_url,
         "created_at": payment.created_at,
         "processed_at": payment.processed_at,
@@ -33,8 +33,6 @@ def _to_payment(row: RowMapping) -> Payment:
         description=row["description"],
         metadata=row["metadata"],
         status=PaymentStatus(row["status"]),
-        idempotency_key=row["idempotency_key"],
-        request_hash=row["request_hash"],
         webhook_url=row["webhook_url"],
         created_at=row["created_at"],
         processed_at=row["processed_at"],
@@ -46,10 +44,10 @@ class SqlPaymentRepository:
         self._session = session
         self._on_change = on_change
 
-    async def add(self, payment: Payment) -> bool:
+    async def add(self, payment: Payment, *, idempotency_key: str, request_hash: str) -> bool:
         result = await self._session.execute(
             insert(payments)
-            .values(_to_row(payment))
+            .values(_to_row(payment, idempotency_key, request_hash))
             .on_conflict_do_nothing(index_elements=["idempotency_key"])
             .returning(payments.c.id)
         )
@@ -59,10 +57,12 @@ class SqlPaymentRepository:
         return True
 
     async def get(self, payment_id: UUID) -> Payment | None:
-        return await self._fetch(payments.c.id == payment_id)
+        row = await self._fetch_row(payments.c.id == payment_id)
+        return None if row is None else _to_payment(row)
 
-    async def get_by_idempotency_key(self, key: str) -> Payment | None:
-        return await self._fetch(payments.c.idempotency_key == key)
+    async def get_by_idempotency_key(self, key: str) -> tuple[Payment, str] | None:
+        row = await self._fetch_row(payments.c.idempotency_key == key)
+        return None if row is None else (_to_payment(row), row["request_hash"])
 
     async def save_outcome(self, payment: Payment) -> bool:
         result = await self._session.execute(
@@ -76,6 +76,5 @@ class SqlPaymentRepository:
         self._on_change(payment)
         return True
 
-    async def _fetch(self, condition: ColumnElement[bool]) -> Payment | None:
-        row = (await self._session.execute(select(payments).where(condition))).mappings().first()
-        return None if row is None else _to_payment(row)
+    async def _fetch_row(self, condition: ColumnElement[bool]) -> RowMapping | None:
+        return (await self._session.execute(select(payments).where(condition))).mappings().first()

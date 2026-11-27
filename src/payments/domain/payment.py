@@ -4,7 +4,7 @@ from enum import StrEnum
 from typing import Any, ClassVar
 from uuid import UUID, uuid4
 
-from payments.domain.errors import InvalidTransition
+from payments.domain.errors import InvalidTransitionError
 from payments.domain.money import Money
 
 
@@ -28,22 +28,18 @@ class Payment:
     description: str
     metadata: dict[str, Any]
     status: PaymentStatus
-    idempotency_key: str
-    request_hash: str
     webhook_url: str
     created_at: datetime
     processed_at: datetime | None
     _events: list[PaymentCreated] = field(default_factory=list, repr=False, compare=False)
 
     @classmethod
-    def create(  # noqa: PLR0913
+    def create(
         cls,
         *,
         money: Money,
         description: str,
         metadata: dict[str, Any],
-        idempotency_key: str,
-        request_hash: str,
         webhook_url: str,
         now: datetime,
     ) -> "Payment":
@@ -53,8 +49,6 @@ class Payment:
             description=description,
             metadata=metadata,
             status=PaymentStatus.PENDING,
-            idempotency_key=idempotency_key,
-            request_hash=request_hash,
             webhook_url=webhook_url,
             created_at=now,
             processed_at=None,
@@ -64,7 +58,7 @@ class Payment:
 
     def complete(self, *, succeeded: bool, now: datetime) -> None:
         if self.status is not PaymentStatus.PENDING:
-            raise InvalidTransition(f"payment {self.id} is already {self.status}")
+            raise InvalidTransitionError(f"payment {self.id} is already {self.status}")
         self.status = PaymentStatus.SUCCEEDED if succeeded else PaymentStatus.FAILED
         self.processed_at = now
 

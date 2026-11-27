@@ -4,8 +4,8 @@ import pytest
 
 from payments.domain import (
     Currency,
-    InvalidAmount,
-    InvalidTransition,
+    InvalidAmountError,
+    InvalidTransitionError,
     Money,
     PaymentCreated,
     PaymentStatus,
@@ -19,7 +19,7 @@ def test_money_quantizes_to_cents() -> None:
 
 @pytest.mark.parametrize("amount", [Decimal("0"), Decimal("-1"), Decimal("1.001")])
 def test_money_rejects_invalid_amounts(amount: Decimal) -> None:
-    with pytest.raises(InvalidAmount):
+    with pytest.raises(InvalidAmountError):
         Money(amount, Currency.USD)
 
 
@@ -49,5 +49,5 @@ def test_complete_twice_is_invalid() -> None:
     payment = new_payment()
     payment.complete(succeeded=True, now=NOW)
 
-    with pytest.raises(InvalidTransition):
+    with pytest.raises(InvalidTransitionError):
         payment.complete(succeeded=False, now=NOW)

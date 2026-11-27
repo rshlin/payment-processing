@@ -12,7 +12,7 @@ from payments.infrastructure.db.engine import make_session_factory
 from payments.infrastructure.db.uow import SqlUnitOfWork
 from payments.infrastructure.gateway import EmulatedGateway
 from payments.infrastructure.messaging.broker import make_broker
-from payments.infrastructure.messaging.consumer import register_consumer
+from payments.infrastructure.messaging.subscriber import register_subscriber
 from payments.infrastructure.messaging.topology import declare_topology
 from payments.infrastructure.webhook import HttpWebhookNotifier
 
@@ -30,7 +30,7 @@ def app() -> FastStream:
         HttpWebhookNotifier(http),
         partial(datetime.now, UTC),
     )
-    register_consumer(broker, process, settings.max_attempts)
+    register_subscriber(broker, process, settings.max_attempts)
 
     async def declare() -> None:
         await broker.connect()

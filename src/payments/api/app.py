@@ -5,7 +5,7 @@ from fastapi.responses import JSONResponse
 
 from payments.api.auth import api_key_guard
 from payments.api.generated.routes import PaymentsApi, build_router
-from payments.application.errors import IdempotencyConflict, PaymentNotFound
+from payments.application.errors import IdempotencyConflictError, PaymentNotFoundError
 from payments.domain import DomainError
 
 
@@ -19,7 +19,7 @@ def _error_handler(status_code: int) -> Callable[[Request, Exception], Awaitable
 def create_app(handlers: PaymentsApi, api_key: str) -> FastAPI:
     app = FastAPI(title="Payment Processing API")
     app.include_router(build_router(handlers), dependencies=[Depends(api_key_guard(api_key))])
-    app.add_exception_handler(PaymentNotFound, _error_handler(404))
-    app.add_exception_handler(IdempotencyConflict, _error_handler(409))
+    app.add_exception_handler(PaymentNotFoundError, _error_handler(404))
+    app.add_exception_handler(IdempotencyConflictError, _error_handler(409))
     app.add_exception_handler(DomainError, _error_handler(422))
     return app

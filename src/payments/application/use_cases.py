@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from payments.application.errors import IdempotencyConflict, PaymentNotFound
+from payments.application.errors import IdempotencyConflictError, PaymentNotFoundError
 from payments.application.ports import (
     Clock,
     PaymentGateway,
@@ -25,7 +25,7 @@ class CreatePaymentCommand:
     webhook_url: str
 
 
-def fingerprint(cmd: CreatePaymentCommand, money: Money) -> str:
+def _fingerprint(cmd: CreatePaymentCommand, money: Money) -> str:
     body = {
         "amount": str(money.amount),
         "currency": cmd.currency.value,
@@ -41,7 +41,7 @@ async def _load(uow: UnitOfWorkFactory, payment_id: UUID) -> Payment:
     async with uow() as unit:
         payment = await unit.payments.get(payment_id)
     if payment is None:
-        raise PaymentNotFound(f"payment {payment_id} not found")
+        raise PaymentNotFoundError(f"payment {payment_id} not found")
     return payment
 
 
@@ -52,25 +52,27 @@ class CreatePayment:
 
     async def __call__(self, cmd: CreatePaymentCommand) -> Payment:
         money = Money(cmd.amount, cmd.currency)
+        request_hash = _fingerprint(cmd, money)
         payment = Payment.create(
             money=money,
             description=cmd.description,
             metadata=cmd.metadata,
-            idempotency_key=cmd.idempotency_key,
-            request_hash=fingerprint(cmd, money),
             webhook_url=cmd.webhook_url,
             now=self.clock(),
         )
         async with self.uow() as unit:
-            if await unit.payments.add(payment):
+            if await unit.payments.add(
+                payment, idempotency_key=cmd.idempotency_key, request_hash=request_hash
+            ):
                 await unit.commit()
                 return payment
             existing = await unit.payments.get_by_idempotency_key(cmd.idempotency_key)
         if existing is None:
             raise RuntimeError("idempotency key is missing after a failed add")
-        if existing.request_hash != payment.request_hash:
-            raise IdempotencyConflict("idempotency key was used with a different request body")
-        return existing
+        stored, stored_hash = existing
+        if stored_hash != request_hash:
+            raise IdempotencyConflictError("idempotency key was used with a different request body")
+        return stored
 
 
 @dataclass(frozen=True)

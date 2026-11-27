@@ -5,7 +5,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from payments.application.errors import IdempotencyConflict, PaymentNotFound
+from payments.application.errors import IdempotencyConflictError, PaymentNotFoundError
 from payments.application.ports import UnitOfWorkFactory
 from payments.application.use_cases import (
     CreatePayment,
@@ -38,7 +38,7 @@ def outbox() -> list[PaymentCreated]:
 
 @pytest.fixture
 def uow(payments: dict[UUID, Payment], outbox: list[PaymentCreated]) -> UnitOfWorkFactory:
-    return partial(InMemoryUnitOfWork, payments, outbox)
+    return partial(InMemoryUnitOfWork, payments, outbox, {})
 
 
 @pytest.fixture
@@ -75,12 +75,12 @@ async def test_equivalent_body_is_replay(create: CreatePayment) -> None:
 async def test_same_key_different_body_conflicts(create: CreatePayment) -> None:
     await create(COMMAND)
 
-    with pytest.raises(IdempotencyConflict):
+    with pytest.raises(IdempotencyConflictError):
         await create(replace(COMMAND, description="other"))
 
 
 async def test_get_unknown_raises_not_found(uow: UnitOfWorkFactory) -> None:
-    with pytest.raises(PaymentNotFound):
+    with pytest.raises(PaymentNotFoundError):
         await GetPayment(uow)(uuid4())
 
 

@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from enum import StrEnum
 
-from payments.domain.errors import InvalidAmount
+from payments.domain.errors import InvalidAmountError
 
 CENT = Decimal("0.01")
 
@@ -21,5 +21,5 @@ class Money:
     def __post_init__(self) -> None:
         quantized = self.amount.quantize(CENT)
         if self.amount <= 0 or self.amount != quantized:
-            raise InvalidAmount("amount must be positive with at most 2 decimal places")
+            raise InvalidAmountError("amount must be positive with at most 2 decimal places")
         object.__setattr__(self, "amount", quantized)
