@@ -1,8 +1,8 @@
 from collections.abc import Sequence
 from datetime import timedelta
-from typing import Any
+from typing import Any, cast
 
-from sqlalchemy import Row, delete, func, select, text, update
+from sqlalchemy import CursorResult, Row, delete, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from payments.infrastructure.db.tables import outbox
@@ -37,8 +37,6 @@ class OutboxStore:
         if not acquired:
             return None
         result = await self._session.execute(
-            delete(outbox)
-            .where(outbox.c.published_at < func.now() - retention)
-            .returning(outbox.c.id)
+            delete(outbox).where(outbox.c.published_at < func.now() - retention)
         )
-        return len(result.all())
+        return cast("CursorResult[Any]", result).rowcount

@@ -25,8 +25,9 @@ async def main() -> None:
             settings.outbox_batch_size,
             settings.outbox_poll_interval,
             settings.outbox_publish_timeout,
+            settings.outbox_retention,
         )
-        await relay.run(stop, settings.outbox_retention)
+        await relay.run(stop)
 
 
 if __name__ == "__main__":

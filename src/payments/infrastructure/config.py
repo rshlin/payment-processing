@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     outbox_poll_interval: float = Field(default=0.5, gt=0)
     outbox_batch_size: int = Field(default=100, ge=1)
     outbox_publish_timeout: float = Field(default=5.0, gt=0)
-    outbox_retention: timedelta = timedelta(days=7)
+    outbox_retention: timedelta = Field(default=timedelta(days=7), gt=timedelta(0))
     max_attempts: int = Field(default=3, ge=1)
     retry_base_delay: float = 1.0
     consumer_prefetch: int = Field(default=10, ge=1)

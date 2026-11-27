@@ -3,6 +3,8 @@ from datetime import timedelta
 from typing import Any
 from uuid import uuid4
 
+import pytest
+from faststream.rabbit import RabbitExchange
 from sqlalchemy import func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -12,7 +14,6 @@ from payments.infrastructure.db.repository import SqlPaymentRepository
 from payments.infrastructure.db.tables import outbox
 from payments.infrastructure.messaging.broker import make_broker
 from payments.infrastructure.messaging.relay import OutboxRelay
-from payments.infrastructure.messaging.topology import PAYMENTS_EXCHANGE
 from tests.fakes import new_payment
 
 
@@ -34,7 +35,7 @@ async def test_only_confirmed_rows_are_marked_published(
     async with session_factory() as session:
         ids = (await session.execute(select(outbox.c.id).order_by(outbox.c.id))).scalars().all()
 
-    relay = OutboxRelay(session_factory, FailingBroker(str(ids[1])), 10, 0, 5)  # type: ignore[arg-type]
+    relay = OutboxRelay(session_factory, FailingBroker(str(ids[1])), 10, 0, 5, timedelta(days=7))  # type: ignore[arg-type]
     assert await relay.publish_batch() == 2
 
     async with session_factory() as session:
@@ -64,7 +65,7 @@ async def test_parallel_relays_publish_each_row_once(
         await repository.create(new_payment(), idempotency_key=key, request_hash="0" * 64)
     broker = BarrierBroker(20)
 
-    relays = [OutboxRelay(session_factory, broker, 10, 0, 5) for _ in range(2)]  # type: ignore[arg-type]
+    relays = [OutboxRelay(session_factory, broker, 10, 0, 5, timedelta(days=7)) for _ in range(2)]  # type: ignore[arg-type]
     await asyncio.wait_for(asyncio.gather(*(relay.publish_batch() for relay in relays)), 5)
 
     async with session_factory() as session:
@@ -74,14 +75,16 @@ async def test_parallel_relays_publish_each_row_once(
 
 
 async def test_unroutable_row_stays_unpublished(
-    session_factory: async_sessionmaker[AsyncSession],
+    session_factory: async_sessionmaker[AsyncSession], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    name = f"test-unroutable-{uuid4().hex}"
+    monkeypatch.setattr("payments.infrastructure.messaging.relay.EXCHANGE", name)
     repository = SqlPaymentRepository(session_factory)
     await repository.create(new_payment(), idempotency_key="key-1", request_hash="0" * 64)
     broker = make_broker(Settings().rabbitmq_url)
     async with broker:
-        exchange = await broker.declare_exchange(PAYMENTS_EXCHANGE)
-        relay = OutboxRelay(session_factory, broker, 10, 0, 5)
+        exchange = await broker.declare_exchange(RabbitExchange(name, auto_delete=True))
+        relay = OutboxRelay(session_factory, broker, 10, 0, 5, timedelta(days=7))
         try:
             assert await relay.publish_batch() == 0
         finally:
@@ -101,17 +104,19 @@ async def test_cleanup_deletes_only_old_published_rows(
         {"published_at": now - timedelta(days=1)},
         {"published_at": None, "created_at": now - timedelta(days=8)},
     ]
+    ids = []
     async with session_factory() as session, session.begin():
         for row in rows:
-            await session.execute(
-                insert(outbox).values(
-                    aggregate_id=uuid4(), event_type=PAYMENT_CREATED, payload={}, **row
-                )
+            result = await session.execute(
+                insert(outbox)
+                .values(aggregate_id=uuid4(), event_type=PAYMENT_CREATED, payload={}, **row)
+                .returning(outbox.c.id)
             )
+            ids.append(result.scalar_one())
 
-    relay = OutboxRelay(session_factory, None, 10, 0, 5)  # type: ignore[arg-type]
-    await relay.cleanup(timedelta(days=7))
+    relay = OutboxRelay(session_factory, None, 10, 0, 5, timedelta(days=7))  # type: ignore[arg-type]
+    await relay.cleanup()
 
     async with session_factory() as session:
-        left = (await session.execute(select(outbox.c.published_at).order_by(outbox.c.id))).all()
-    assert [row.published_at is None for row in left] == [False, True]
+        left = (await session.execute(select(outbox.c.id).order_by(outbox.c.id))).scalars().all()
+    assert left == [ids[1], ids[2]]
