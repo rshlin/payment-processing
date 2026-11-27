@@ -24,7 +24,15 @@ class PaymentStatus(StrEnum):
 
 
 class CreatePaymentRequest(BaseModel):
-    amount: Annotated[Decimal, Field(gt=0, lt=10000000000000000, multiple_of=0.01)]
+    amount: Annotated[
+        Decimal,
+        Field(
+            description="Decimal accepted as a JSON string (exact) or a JSON number",
+            gt=0,
+            lt=10000000000000000,
+            multiple_of=0.01,
+        ),
+    ]
     currency: Currency
     description: Annotated[str, Field(max_length=255)]
     metadata: Dict[str, Any] = {}
