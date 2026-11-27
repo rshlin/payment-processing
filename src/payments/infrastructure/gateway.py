@@ -1,15 +1,14 @@
 import asyncio
 import logging
 import random
-from typing import TYPE_CHECKING
+from uuid import UUID
 
 from payments.application.ports import Ordering
 from payments.domain import Payment
 
-if TYPE_CHECKING:
-    from uuid import UUID
-
 logger = logging.getLogger(__name__)
+
+DEDUP_WINDOW = 60.0
 
 
 class EmulatedGateway:
@@ -21,8 +20,13 @@ class EmulatedGateway:
 
     async def charge(self, payment: Payment, ordering: Ordering | None) -> bool:
         if payment.id not in self._charges:
-            self._charges[payment.id] = asyncio.create_task(self._decide(payment, ordering))
+            task = asyncio.create_task(self._decide(payment, ordering))
+            self._charges[payment.id] = task
+            task.add_done_callback(lambda _: self._forget_later(payment.id))
         return await asyncio.shield(self._charges[payment.id])
+
+    def _forget_later(self, payment_id: UUID) -> None:
+        asyncio.get_running_loop().call_later(DEDUP_WINDOW, self._charges.pop, payment_id, None)
 
     async def _decide(self, payment: Payment, ordering: Ordering | None) -> bool:
         if ordering is not None:
