@@ -170,7 +170,7 @@ flowchart LR
     N -. "reject консьюмером<br/>(страховка: DLX очереди)" .-> DLQ
 ```
 
-Ошибки, повтор которых бессмыслен (`PaymentNotFoundError` и ответы webhook 4xx, кроме 408 и 429), попадают в `payments.dlq` сразу, без повторных попыток.
+Ошибки, повтор которых бессмыслен (`PaymentNotFoundError` и ответы webhook 4xx, кроме 408 и 429), попадают в `payments.dlq` сразу, без повторных попыток. Некорректный `webhook_url` отклоняется с 422, а любой проскочивший (ошибка `httpx.InvalidURL`) уходит в `payments.dlq` сразу.
 
 Сбои соединения с БД не расходуют попытки и повторяются, пока БД не вернётся, а любая другая ошибка идёт по правилу `MAX_ATTEMPTS` попыток и DLQ. Повторный вызов шлюза для того же `payment_id` получает прежний итог шлюза (эмулятор — в течение 60 с после первого вызова и в том же процессе, настоящий шлюз — по ключу идемпотентности). Сообщения из `payments.dlq` можно вернуть в работу, прочитав тело из DLQ и опубликовав его в `payments.new` (`docker compose exec rabbitmq rabbitmqadmin get messages --queue payments.dlq`, `get` удаляет сообщение из DLQ, поэтому сохраните тело, затем `docker compose exec rabbitmq rabbitmqadmin publish message --routing-key payments.new --payload '<тело>'`), счётчик попыток при этом начинается заново.
 

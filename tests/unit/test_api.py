@@ -85,3 +85,9 @@ async def test_unknown_payment_is_404(client: httpx.AsyncClient) -> None:
 
     assert response.status_code == 404
     assert "detail" in response.json()
+
+
+async def test_malformed_webhook_url_is_422(client: httpx.AsyncClient) -> None:
+    response = await _create(client, {**BODY, "webhook_url": "http://[::1"})
+
+    assert response.status_code == 422
