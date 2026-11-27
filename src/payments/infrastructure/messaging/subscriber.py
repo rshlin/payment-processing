@@ -4,7 +4,7 @@ from http import HTTPStatus
 import httpx
 from faststream import AckPolicy
 from faststream.rabbit import RabbitBroker, RabbitMessage
-from sqlalchemy.exc import InterfaceError, OperationalError
+from sqlalchemy.exc import DBAPIError
 
 from payments.application.errors import PaymentNotFoundError
 from payments.application.use_cases import ProcessPayment
@@ -37,7 +37,7 @@ def _is_permanent(exc: Exception) -> bool:
 
 
 def _is_infrastructure(exc: Exception) -> bool:
-    return isinstance(exc, InterfaceError | OperationalError | OSError)
+    return isinstance(exc, OSError) or (isinstance(exc, DBAPIError) and exc.connection_invalidated)
 
 
 def register_subscriber(broker: RabbitBroker, process: ProcessPayment, max_attempts: int) -> None:

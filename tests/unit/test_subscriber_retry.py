@@ -6,6 +6,7 @@ import httpx
 import pytest
 from aio_pika.abc import FieldValue
 from faststream.rabbit import RabbitBroker, RabbitMessage, TestRabbitBroker
+from sqlalchemy.exc import DBAPIError
 
 from payments.infrastructure.messaging.messages import ATTEMPT_HEADER, LAST_ERROR_HEADER
 from payments.infrastructure.messaging.subscriber import register_subscriber
@@ -91,7 +92,9 @@ async def test_permanent_error_goes_to_dlq_without_retry(harness: Harness) -> No
 
 
 async def test_database_outage_retries_without_consuming_attempt(harness: Harness) -> None:
-    harness.process.side_effect = ConnectionRefusedError("postgres down")
+    harness.process.side_effect = DBAPIError(
+        "SELECT 1", None, Exception("connection is closed"), connection_invalidated=True
+    )
     await harness.deliver(str(uuid4()), {ATTEMPT_HEADER: MAX_ATTEMPTS})
 
     ((queue, sent),) = harness.republished
