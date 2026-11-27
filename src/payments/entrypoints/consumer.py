@@ -20,6 +20,7 @@ from payments.infrastructure.webhook import HttpWebhookNotifier
 
 def app() -> FastStream:
     settings = Settings()
+    logging.basicConfig(level=settings.log_level)
     broker = RabbitBroker(settings.rabbitmq_url, default_channel=Channel(on_return_raises=True))
     http = httpx.AsyncClient(timeout=settings.webhook_timeout)
     process = ProcessPayment(
@@ -40,5 +41,4 @@ def app() -> FastStream:
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=Settings().log_level)
     asyncio.run(app().run())

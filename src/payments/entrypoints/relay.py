@@ -12,6 +12,7 @@ from payments.infrastructure.messaging.topology import declare_topology
 
 async def main() -> None:
     settings = Settings()
+    logging.basicConfig(level=settings.log_level)
     broker = RabbitBroker(settings.rabbitmq_url, default_channel=Channel(on_return_raises=True))
     async with broker:
         await declare_topology(broker, settings.max_attempts, settings.retry_base_delay)
@@ -25,5 +26,4 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=Settings().log_level)
     asyncio.run(main())
