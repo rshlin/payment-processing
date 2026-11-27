@@ -1,10 +1,13 @@
 import asyncio
+from datetime import timedelta
 from typing import Any
+from uuid import uuid4
 
-from sqlalchemy import select
+from sqlalchemy import func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from payments.infrastructure.config import Settings
+from payments.infrastructure.db.outbox import PAYMENT_CREATED
 from payments.infrastructure.db.repository import SqlPaymentRepository
 from payments.infrastructure.db.tables import outbox
 from payments.infrastructure.messaging.broker import make_broker
@@ -87,3 +90,28 @@ async def test_unroutable_row_stays_unpublished(
     async with session_factory() as session:
         published_at = (await session.execute(select(outbox.c.published_at))).scalar_one()
     assert published_at is None
+
+
+async def test_cleanup_deletes_only_old_published_rows(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    now = func.now()
+    rows: list[dict[str, Any]] = [
+        {"published_at": now - timedelta(days=8)},
+        {"published_at": now - timedelta(days=1)},
+        {"published_at": None, "created_at": now - timedelta(days=8)},
+    ]
+    async with session_factory() as session, session.begin():
+        for row in rows:
+            await session.execute(
+                insert(outbox).values(
+                    aggregate_id=uuid4(), event_type=PAYMENT_CREATED, payload={}, **row
+                )
+            )
+
+    relay = OutboxRelay(session_factory, None, 10, 0, 5)  # type: ignore[arg-type]
+    await relay.cleanup(timedelta(days=7))
+
+    async with session_factory() as session:
+        left = (await session.execute(select(outbox.c.published_at).order_by(outbox.c.id))).all()
+    assert [row.published_at is None for row in left] == [False, True]

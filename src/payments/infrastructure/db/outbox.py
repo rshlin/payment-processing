@@ -1,12 +1,14 @@
 from collections.abc import Sequence
+from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import Row, func, select, update
+from sqlalchemy import Row, delete, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from payments.infrastructure.db.tables import outbox
 
 PAYMENT_CREATED = "payment.created"
+CLEANUP_LOCK_KEY = 7_250_001
 
 
 class OutboxStore:
@@ -27,3 +29,16 @@ class OutboxStore:
         await self._session.execute(
             update(outbox).where(outbox.c.id.in_(ids)).values(published_at=func.now())
         )
+
+    async def delete_published_older_than(self, retention: timedelta) -> int | None:
+        acquired = await self._session.scalar(
+            text("SELECT pg_try_advisory_xact_lock(:key)"), {"key": CLEANUP_LOCK_KEY}
+        )
+        if not acquired:
+            return None
+        result = await self._session.execute(
+            delete(outbox)
+            .where(outbox.c.published_at < func.now() - retention)
+            .returning(outbox.c.id)
+        )
+        return len(result.all())

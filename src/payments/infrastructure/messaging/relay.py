@@ -1,6 +1,8 @@
 import asyncio
 import contextlib
 import logging
+import time
+from datetime import timedelta
 
 from faststream.rabbit import RabbitBroker
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -9,6 +11,8 @@ from payments.infrastructure.db.outbox import OutboxStore
 from payments.infrastructure.messaging.topology import EXCHANGE, NEW
 
 logger = logging.getLogger(__name__)
+
+CLEANUP_INTERVAL = 3600
 
 
 class OutboxRelay:
@@ -55,8 +59,21 @@ class OutboxRelay:
                 await store.mark_published(confirmed)
         return len(confirmed)
 
-    async def run(self, stop: asyncio.Event) -> None:
+    async def cleanup(self, retention: timedelta) -> None:
+        async with self._session_factory() as session, session.begin():
+            deleted = await OutboxStore(session).delete_published_older_than(retention)
+        if deleted:
+            logger.info("outbox cleanup deleted %d rows", deleted)
+
+    async def run(self, stop: asyncio.Event, retention: timedelta) -> None:
+        last_cleanup: float | None = None
         while not stop.is_set():
+            if last_cleanup is None or time.monotonic() - last_cleanup >= CLEANUP_INTERVAL:
+                last_cleanup = time.monotonic()
+                try:
+                    await self.cleanup(retention)
+                except Exception:
+                    logger.exception("outbox cleanup failed")
             try:
                 published = await self.publish_batch()
             except Exception:
