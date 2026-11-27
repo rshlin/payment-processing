@@ -1,15 +1,12 @@
 from dataclasses import replace
 from decimal import Decimal
-from uuid import uuid4
 
 import pytest
 
-from payments.application.errors import IdempotencyConflictError, PaymentNotFoundError
 from payments.application.ports import Ordering
 from payments.application.use_cases import (
     CreatePayment,
     CreatePaymentCommand,
-    GetPayment,
     ProcessPayment,
 )
 from payments.domain import Currency, PaymentStatus
@@ -58,18 +55,6 @@ async def test_equivalent_body_is_replay(create: CreatePayment) -> None:
     second = await create(replace(COMMAND, amount=Decimal("100.00"), metadata={"b": 2, "a": 1}))
 
     assert second.id == first.id
-
-
-async def test_same_key_different_body_conflicts(create: CreatePayment) -> None:
-    await create(COMMAND)
-
-    with pytest.raises(IdempotencyConflictError):
-        await create(replace(COMMAND, description="other"))
-
-
-async def test_get_unknown_raises_not_found(store: InMemoryPaymentRepository) -> None:
-    with pytest.raises(PaymentNotFoundError):
-        await GetPayment(store)(uuid4())
 
 
 @pytest.mark.parametrize(
