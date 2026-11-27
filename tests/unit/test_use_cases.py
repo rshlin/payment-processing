@@ -115,31 +115,29 @@ async def test_notify_failure_propagates_after_status_saved(
     assert store.payments[payment.id].status is PaymentStatus.SUCCEEDED
 
 
-class BarrierGateway:
+class BarrierGateway(FakeGateway):
     def __init__(self, barrier: asyncio.Barrier, succeed: bool) -> None:
+        super().__init__(succeed)
         self.barrier = barrier
-        self.succeed = succeed
-        self.calls = 0
 
-    async def charge(self, payment: Payment, ordering: Ordering | None) -> bool:  # noqa: ARG002
-        self.calls += 1
+    async def charge(self, payment: Payment, ordering: Ordering | None) -> bool:
         await self.barrier.wait()
-        return self.succeed
+        return await super().charge(payment, ordering)
 
 
 async def test_parallel_duplicates_settle_to_first_saved_outcome(
     create: CreatePayment, store: InMemoryPaymentRepository
 ) -> None:
     barrier = asyncio.Barrier(2)
-    winner, loser = BarrierGateway(barrier, True), BarrierGateway(barrier, False)
+    approving, declining = BarrierGateway(barrier, True), BarrierGateway(barrier, False)
     notifier = FakeNotifier()
     payment = await create(COMMAND)
 
     await asyncio.gather(
-        ProcessPayment(store, winner, notifier, fixed_clock)(payment.id, None),
-        ProcessPayment(store, loser, notifier, fixed_clock)(payment.id, None),
+        ProcessPayment(store, approving, notifier, fixed_clock)(payment.id, None),
+        ProcessPayment(store, declining, notifier, fixed_clock)(payment.id, None),
     )
 
-    assert (winner.calls, loser.calls) == (1, 1)
+    assert (approving.calls, declining.calls) == (1, 1)
     stored = store.payments[payment.id].status
     assert [p.status for p in notifier.sent] == [stored, stored]
