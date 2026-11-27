@@ -17,7 +17,7 @@ COMMAND = CreatePaymentCommand(
     currency=Currency.USD,
     description="order 42",
     metadata={"order": 42},
-    webhook_url="https://example.com/hook",
+    webhook_url="http://webhook.invalid/hook",
 )
 
 IDEMPOTENCY = {"idempotency_key": "key-1", "request_hash": "0" * 64}

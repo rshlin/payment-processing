@@ -18,7 +18,7 @@ COMMAND = CreatePaymentCommand(
     currency=Currency.RUB,
     description="order",
     metadata={"a": 1, "b": 2},
-    webhook_url="https://example.com/hook",
+    webhook_url="http://webhook.invalid/hook",
 )
 
 

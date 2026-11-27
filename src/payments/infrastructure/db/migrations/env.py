@@ -1,4 +1,5 @@
 import asyncio
+from logging.config import fileConfig
 
 from alembic import context
 from sqlalchemy import Connection
@@ -6,6 +7,10 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from payments.infrastructure.config import Settings
 from payments.infrastructure.db.tables import metadata
+
+config = context.config
+if config.config_file_name:
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 
 def run_migrations(connection: Connection) -> None:

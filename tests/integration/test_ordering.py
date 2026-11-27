@@ -19,7 +19,7 @@ def command(key: str) -> CreatePaymentCommand:
         currency=Currency.USD,
         description="order",
         metadata={"account_id": "acc-1"},
-        webhook_url="https://example.com/hook",
+        webhook_url="http://webhook.invalid/hook",
     )
 
 

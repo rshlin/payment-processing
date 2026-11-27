@@ -19,7 +19,7 @@ def new_payment() -> Payment:
         money=Money(Decimal("100"), Currency.RUB),
         description="order",
         metadata={},
-        webhook_url="https://example.com/hook",
+        webhook_url="http://webhook.invalid/hook",
         now=NOW,
     )
 

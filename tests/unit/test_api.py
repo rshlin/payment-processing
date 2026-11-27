@@ -16,7 +16,7 @@ BODY: dict[str, Any] = {
     "currency": "RUB",
     "description": "order",
     "metadata": {"a": 1},
-    "webhook_url": "https://example.com/hook",
+    "webhook_url": "http://webhook.invalid/hook",
 }
 
 
