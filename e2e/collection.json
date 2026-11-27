@@ -77,6 +77,19 @@
       }
     },
     {
+      "name": "422 idempotency key is required",
+      "request": {
+        "method": "POST",
+        "header": [{"key": "X-API-Key", "value": "{{apiKey}}"}],
+        "url": "{{baseUrl}}/api/v1/payments",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"amount\": \"10.00\", \"currency\": \"USD\", \"description\": \"e2e\", \"webhook_url\": \"{{hooks}}/hooks/ok\"}",
+          "options": {"raw": {"language": "json"}}
+        }
+      }
+    },
+    {
       "name": "404 unknown payment",
       "request": {
         "method": "GET",
