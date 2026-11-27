@@ -1,5 +1,8 @@
 from collections.abc import Awaitable, Callable
+from pathlib import Path
+from typing import Any
 
+import yaml
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 
@@ -7,6 +10,8 @@ from payments.api.auth import api_key_guard
 from payments.api.generated.routes import PaymentsApi, build_router
 from payments.application.errors import IdempotencyConflictError, PaymentNotFoundError
 from payments.domain import DomainError
+
+OPENAPI_PATH = Path(__file__).resolve().parents[3] / "openapi.yaml"
 
 
 def _error_handler(status_code: int) -> Callable[[Request, Exception], Awaitable[JSONResponse]]:
@@ -17,7 +22,9 @@ def _error_handler(status_code: int) -> Callable[[Request, Exception], Awaitable
 
 
 def create_app(handlers: PaymentsApi, api_key: str) -> FastAPI:
+    spec: dict[str, Any] = yaml.safe_load(OPENAPI_PATH.read_text())
     app = FastAPI(title="Payment Processing API")
+    app.openapi = lambda: spec  # type: ignore[method-assign]
     app.include_router(build_router(handlers), dependencies=[Depends(api_key_guard(api_key))])
     app.add_exception_handler(PaymentNotFoundError, _error_handler(404))
     app.add_exception_handler(IdempotencyConflictError, _error_handler(409))

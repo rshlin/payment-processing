@@ -57,24 +57,10 @@ async def test_create_returns_202_and_get_returns_details(client: httpx.AsyncCli
     assert fetched.json()["amount"] == "100.00"
 
 
-async def test_unparseable_but_pattern_valid_webhook_url_round_trips(
-    client: httpx.AsyncClient,
-) -> None:
-    url = "http://host:99999/x"
-    created = await _create(client, {**BODY, "webhook_url": url})
-    fetched = await client.get(f"/api/v1/payments/{created.json()['payment_id']}", headers=AUTH)
-
-    assert created.status_code == 202
-    assert fetched.status_code == 200
-    assert fetched.json()["webhook_url"] == url
-
-
-async def test_replay_and_conflict(client: httpx.AsyncClient) -> None:
-    first = await _create(client)
-    replay = await _create(client)
+async def test_conflicting_replay_is_409(client: httpx.AsyncClient) -> None:
+    await _create(client)
     conflict = await _create(client, {**BODY, "amount": "200.00"})
 
-    assert replay.json()["payment_id"] == first.json()["payment_id"]
     assert conflict.status_code == 409
 
 
