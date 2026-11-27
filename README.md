@@ -4,6 +4,8 @@
 
 Стек: Python 3.13, FastAPI, PostgreSQL (SQLAlchemy async, Alembic), RabbitMQ (FastStream), uv.
 
+Исходное задание: [docs/assignment.pdf](docs/assignment.pdf).
+
 ## Архитектура
 
 ```mermaid
@@ -74,6 +76,8 @@ flowchart LR
 
 Ошибки, повтор которых бессмыслен (`PaymentNotFoundError` и ответы webhook 4xx, кроме 408 и 429), попадают в `payments.dlq` сразу, без повторных попыток.
 
+Не только недоступный webhook, но и любой другой сбой дольше окна ретраев (например, недоступная БД) заканчивается в `payments.dlq`, а платёж остаётся `pending`; вернуть такие сообщения в работу можно, прочитав тело из DLQ и опубликовав его в `payments.new` (`docker compose exec rabbitmq rabbitmqadmin get messages --queue payments.dlq`, `get` удаляет сообщение из DLQ, поэтому сохраните тело, затем `docker compose exec rabbitmq rabbitmqadmin publish message --routing-key payments.new --payload '<тело>'`), счётчик попыток при этом начинается заново.
+
 ## Гарантии
 
 - **Идемпотентность создания.** `Idempotency-Key` уникален в БД, вставка `INSERT ... ON CONFLICT DO NOTHING`. Тот же ключ и то же тело — тот же платёж, `202` с прежним `payment_id`. Тот же ключ и другое тело — `409`. Тело сравнивается по отпечатку (sha256 канонического JSON), поэтому `"100"` и `"100.00"` или другой порядок ключей в `metadata` — это повтор, а не конфликт. Ключ и отпечаток — забота приложения: они хранятся в той же строке `payments` ради атомарности, а домен о них не знает.
@@ -117,7 +121,7 @@ payments.new  →  {"payment_id": "…", "ordering": {"key": "acc-42", "seq": 7}
 
 ## Конфигурация
 
-Переменные окружения читает единственный класс `Settings`; необязательный `.env` переопределяет значения по умолчанию. Умолчания рассчитаны на локальный стенд (`make up`, `make infra`), в production их переопределяют через окружение. В Docker Compose заданы только адреса внутри сети; `LOG_LEVEL` и `API_KEY` пробрасываются из окружения или `.env` рядом с compose-файлом.
+Переменные окружения читает единственный класс `Settings`; необязательный `.env` переопределяет значения по умолчанию. Умолчания рассчитаны на локальный стенд (`make up`, `make infra`), в production их переопределяют через окружение. В Docker Compose заданы только адреса внутри сети; `LOG_LEVEL`, `API_KEY` и `RETRY_BASE_DELAY` пробрасываются из окружения или `.env` рядом с compose-файлом.
 
 | Переменная              | По умолчанию | Описание                                                  |
 | ----------------------- | ------------ | --------------------------------------------------------- |
@@ -137,7 +141,7 @@ payments.new  →  {"payment_id": "…", "ordering": {"key": "acc-42", "seq": 7}
 | `WEBHOOK_TIMEOUT`       | `5.0`        | таймаут запроса webhook, с                                |
 | `ORDERING_KEY_POINTER`  | не задана    | JSON Pointer (RFC 6901) к ключу порядка в `metadata`, например `/account_id`; без значения фича выключена |
 
-Задержки retry заданы в аргументах очередей (`x-message-ttl`): после смены `RETRY_BASE_DELAY` пересоздайте брокер (`make down`), иначе RabbitMQ откажет в повторном объявлении очередей (406).
+Задержки retry заданы в аргументах очередей (`x-message-ttl`): после смены `RETRY_BASE_DELAY` удалите очереди `payments.retry.*` (`docker compose exec rabbitmq rabbitmqctl delete_queue payments.retry.1`, затем `payments.retry.2`) и перезапустите relay и consumer, иначе RabbitMQ откажет в повторном объявлении очередей (406); делайте это, когда эти очереди пусты (проверьте `rabbitmqctl list_queues`), иначе ожидающие в них сообщения пропадут; `make down` стёр бы заодно все данные.
 
 Порты на хосте (переопределяются переменными окружения): `API_PORT=8000`, `POSTGRES_PORT=55432`, `RABBITMQ_PORT=5672`, `RABBITMQ_MGMT_PORT=15672`, `WIREMOCK_PORT=18080`.
 
@@ -147,6 +151,7 @@ payments.new  →  {"payment_id": "…", "ordering": {"key": "acc-42", "seq": 7}
 
 ```bash
 make up      # собирает образ и поднимает postgres, rabbitmq, migrate, api, relay, consumer и wiremock
+             # то же без make: docker compose up -d --build --wait
 ```
 
 API: `http://localhost:8000`, ключ по умолчанию `dev-secret`. RabbitMQ Management: `http://localhost:15672` (`guest` / `guest`). Swagger UI: `http://localhost:8000/docs`, спецификация: `http://localhost:8000/openapi.json`.
@@ -213,6 +218,9 @@ WireMock при этом получит webhook (тело запроса в `__a
 Платёж с `webhook_url`, который всегда отвечает ошибкой (`http://wiremock:8080/hooks/down`), получит финальный статус, а сообщение через ~10 секунд окажется в `payments.dlq`:
 
 ```bash
+curl -sS -X POST http://localhost:8000/api/v1/payments -H 'X-API-Key: dev-secret' -H "Idempotency-Key: $(uuidgen)" -H 'Content-Type: application/json' \
+  -d '{"amount": "10.00", "currency": "RUB", "description": "DLQ demo", "webhook_url": "http://wiremock:8080/hooks/down"}'
+sleep 15
 docker compose exec rabbitmq rabbitmqctl list_queues -q name messages
 ```
 
@@ -224,10 +232,13 @@ payments.retry.1	0
 payments.retry.2	0
 ```
 
+`localhost` в `webhook_url` — это сам контейнер consumer; чтобы принимать webhook на хосте, используйте `http://host.docker.internal:<порт>`.
+
 ### Остановка
 
 ```bash
 make down    # удаляет контейнеры (включая wiremock) и тома, то есть данные Postgres и RabbitMQ
+             # то же без make: docker compose down -v
 ```
 
 ## Разработка
@@ -242,7 +253,7 @@ make test-int    # применяет миграции и запускает и�
 make e2e         # весь стек с WireMock и newman
 ```
 
-Перед `make test-int` остановите стек (`make down`) и поднимите только инфраструктуру (`make infra`): тесты очищают таблицы `payments` и `outbox` в общей локальной БД, а работающие relay и consumer доставляли бы тестовые платежи.
+Перед `make test-int` остановите стек (`make down`) и поднимите только инфраструктуру (`make infra`): тесты очищают таблицы `payments`, `outbox` и `ordering_sequences` в общей локальной БД, а работающие relay и consumer доставляли бы тестовые платежи.
 
 `make migrate` и `make test-int` берут подключение из `Settings` (по умолчанию локальный стенд `make infra`); `make test-int` перед тестами применяет миграции.
 

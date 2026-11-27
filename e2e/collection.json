@@ -214,6 +214,31 @@
       }
     },
     {
+      "name": "200 flaky payment is not dead-lettered",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {"exec": ["setTimeout(() => {}, 1000);"]}
+        },
+        {
+          "listen": "test",
+          "script": {"exec": [
+            "pm.test('flaky payment is not in the dead letter queue', () => pm.expect(pm.response.json().some((m) => m.payload.includes(pm.collectionVariables.get('payment_id')))).to.be.false);"
+          ]}
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "auth": {"type": "basic", "basic": [{"key": "username", "value": "guest"}, {"key": "password", "value": "guest"}]},
+        "url": "{{rabbit}}/api/queues/%2F/payments.dlq/get",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"count\": 10, \"ackmode\": \"ack_requeue_true\", \"encoding\": \"auto\"}",
+          "options": {"raw": {"language": "json"}}
+        }
+      }
+    },
+    {
       "name": "204 purge dead letter queue",
       "request": {
         "method": "DELETE",
