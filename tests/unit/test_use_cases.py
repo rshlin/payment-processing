@@ -4,6 +4,7 @@ from decimal import Decimal
 
 import pytest
 
+from payments.application.ports import Ordering
 from payments.application.use_cases import (
     CreatePayment,
     CreatePaymentCommand,
@@ -67,11 +68,24 @@ async def test_process_pending_charges_saves_and_notifies(
     notifier = FakeNotifier()
     payment = await create(COMMAND)
 
-    await ProcessPayment(store, FakeGateway(succeed), notifier, fixed_clock)(payment.id)
+    await ProcessPayment(store, FakeGateway(succeed), notifier, fixed_clock)(payment.id, None)
 
     assert store.payments[payment.id].status is expected
     assert store.payments[payment.id].processed_at == NOW
     assert notifier.sent[-1].status is expected
+
+
+async def test_process_passes_ordering_to_gateway(
+    create: CreatePayment, store: InMemoryPaymentRepository
+) -> None:
+    gateway = FakeGateway()
+    payment = await create(COMMAND)
+
+    await ProcessPayment(store, gateway, FakeNotifier(), fixed_clock)(
+        payment.id, Ordering("acc-1", 3)
+    )
+
+    assert gateway.ordering == Ordering("acc-1", 3)
 
 
 async def test_process_final_payment_skips_gateway_and_renotifies(
@@ -82,8 +96,8 @@ async def test_process_final_payment_skips_gateway_and_renotifies(
     process = ProcessPayment(store, gateway, notifier, fixed_clock)
     payment = await create(COMMAND)
 
-    await process(payment.id)
-    await process(payment.id)
+    await process(payment.id, None)
+    await process(payment.id, None)
 
     assert gateway.calls == 1
     assert len(notifier.sent) == 2
@@ -96,7 +110,7 @@ async def test_notify_failure_propagates_after_status_saved(
     payment = await create(COMMAND)
 
     with pytest.raises(ConnectionError):
-        await ProcessPayment(store, FakeGateway(), notifier, fixed_clock)(payment.id)
+        await ProcessPayment(store, FakeGateway(), notifier, fixed_clock)(payment.id, None)
 
     assert store.payments[payment.id].status is PaymentStatus.SUCCEEDED
 
@@ -106,9 +120,9 @@ class BarrierGateway(FakeGateway):
         super().__init__(succeed)
         self.barrier = barrier
 
-    async def charge(self, payment: Payment) -> bool:
+    async def charge(self, payment: Payment, ordering: Ordering | None) -> bool:
         await self.barrier.wait()
-        return await super().charge(payment)
+        return await super().charge(payment, ordering)
 
 
 async def test_parallel_duplicates_settle_to_first_saved_outcome(
@@ -120,8 +134,8 @@ async def test_parallel_duplicates_settle_to_first_saved_outcome(
     payment = await create(COMMAND)
 
     await asyncio.gather(
-        ProcessPayment(store, approving, notifier, fixed_clock)(payment.id),
-        ProcessPayment(store, declining, notifier, fixed_clock)(payment.id),
+        ProcessPayment(store, approving, notifier, fixed_clock)(payment.id, None),
+        ProcessPayment(store, declining, notifier, fixed_clock)(payment.id, None),
     )
 
     assert (approving.calls, declining.calls) == (1, 1)

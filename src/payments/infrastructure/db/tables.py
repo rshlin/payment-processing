@@ -45,3 +45,10 @@ outbox = Table(
     Index("ix_outbox_published_at", "published_at"),
     Index("ix_outbox_unpublished", "id", postgresql_where=text("published_at IS NULL")),
 )
+
+ordering_sequences = Table(
+    "ordering_sequences",
+    metadata,
+    Column("key", String, primary_key=True),
+    Column("last_seq", BigInteger, nullable=False),
+)

@@ -7,6 +7,7 @@ x-app: &app
   environment:
     LOG_LEVEL:
     RETRY_BASE_DELAY:
+    ORDERING_KEY_POINTER:
     API_KEY:
     DATABASE_URL: postgresql+asyncpg://payments:payments@postgres:5432/payments
     RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
