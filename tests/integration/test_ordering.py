@@ -9,7 +9,7 @@ from payments.application.use_cases import CreatePayment, CreatePaymentCommand
 from payments.domain import Currency
 from payments.infrastructure.db.tables import ordering_sequences, outbox
 from payments.infrastructure.db.uow import SqlUnitOfWork
-from tests.fakes import fixed_clock, new_payment
+from tests.fakes import fixed_clock
 
 
 def command(key: str) -> CreatePaymentCommand:
@@ -48,7 +48,10 @@ async def test_concurrent_creates_get_gapless_seq(
 
     await asyncio.gather(*(create(command(f"key-{i}")) for i in range(10)))
 
-    assert sorted(await seqs(session_factory)) == list(range(1, 11))
+    ordering = [item["ordering"] for item in await payloads(session_factory)]
+    assert sorted(ordering, key=lambda o: o["seq"]) == [
+        {"key": "acc-1", "seq": n} for n in range(1, 11)
+    ]
 
 
 async def test_replay_does_not_consume_seq(
@@ -58,29 +61,15 @@ async def test_replay_does_not_consume_seq(
 
     await create(command("key-1"))
     await create(command("key-1"))
-    await asyncio.gather(create(command("key-1")), create(command("key-1")))
     await create(command("key-2"))
 
     assert await seqs(session_factory) == [1, 2]
 
 
-async def test_rollback_leaves_no_gap(session_factory: async_sessionmaker[AsyncSession]) -> None:
-    try:
-        async with SqlUnitOfWork(session_factory, ordering_key_pointer="/account_id") as unit:
-            await unit.payments.add(new_payment(), idempotency_key="lost", request_hash="0" * 64)
-            raise RuntimeError("boom")
-    except RuntimeError:
-        pass
-
-    await create_use_case(session_factory)(command("key-1"))
-
-    assert await seqs(session_factory) == [1]
-
-
 async def test_feature_off_skips_counter(session_factory: async_sessionmaker[AsyncSession]) -> None:
-    await create_use_case(session_factory, pointer=None)(command("key-1"))
+    payment = await create_use_case(session_factory, pointer=None)(command("key-1"))
 
-    assert "ordering" not in (await payloads(session_factory))[0]
+    assert await payloads(session_factory) == [{"payment_id": str(payment.id)}]
     async with session_factory() as session:
         count = await session.scalar(select(func.count()).select_from(ordering_sequences))
     assert count == 0

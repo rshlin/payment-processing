@@ -1,4 +1,3 @@
-from collections.abc import Mapping
 from typing import Any
 
 from sqlalchemy import text
@@ -11,7 +10,7 @@ NEXT_SEQ = text(
 )
 
 
-def ordering_key(metadata: Mapping[str, Any], pointer: str) -> str | None:
+def ordering_key(metadata: dict[str, Any], pointer: str) -> str | None:
     value: Any = metadata
     for raw in pointer.split("/")[1:]:
         token = raw.replace("~1", "/").replace("~0", "~")
