@@ -1,5 +1,4 @@
 from collections.abc import AsyncIterator
-from typing import TYPE_CHECKING, cast
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
@@ -16,9 +15,6 @@ from payments.infrastructure.messaging.topology import (
     PAYMENTS_EXCHANGE,
     retry_queue,
 )
-
-if TYPE_CHECKING:
-    from payments.application.use_cases import ProcessPayment
 
 MAX_ATTEMPTS = 3
 
@@ -40,12 +36,12 @@ class Harness:
 
 
 @pytest.fixture
-async def harness(request: pytest.FixtureRequest) -> AsyncIterator[Harness]:
-    process = AsyncMock(side_effect=getattr(request, "param", None))
+async def harness() -> AsyncIterator[Harness]:
+    process = AsyncMock()
     broker = RabbitBroker()
-    register_subscriber(broker, cast("ProcessPayment", process), MAX_ATTEMPTS)
+    register_subscriber(broker, process, MAX_ATTEMPTS)
     result = Harness(broker, process)
-    for name in (retry_queue(1), retry_queue(2), DLQ):
+    for name in (retry_queue(1), DLQ):
         capture(broker, result, name)
     async with TestRabbitBroker(broker):
         yield result
@@ -57,8 +53,8 @@ def capture(broker: RabbitBroker, result: Harness, name: str) -> None:
         result.republished.append((name, message))
 
 
-@pytest.mark.parametrize("harness", [RuntimeError("boom")], indirect=True)
 async def test_failure_goes_to_next_retry_queue_with_diagnostics(harness: Harness) -> None:
+    harness.process.side_effect = RuntimeError("boom")
     await harness.deliver(str(uuid4()), {})
 
     ((queue, sent),) = harness.republished
@@ -68,8 +64,8 @@ async def test_failure_goes_to_next_retry_queue_with_diagnostics(harness: Harnes
     assert sent.headers[LAST_ERROR_HEADER] == "RuntimeError: boom"
 
 
-@pytest.mark.parametrize("harness", [RuntimeError("boom")], indirect=True)
 async def test_last_attempt_goes_to_dlq(harness: Harness) -> None:
+    harness.process.side_effect = RuntimeError("boom")
     await harness.deliver(str(uuid4()), {ATTEMPT_HEADER: MAX_ATTEMPTS})
 
     ((queue, _),) = harness.republished
