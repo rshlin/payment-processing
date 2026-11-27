@@ -247,7 +247,7 @@ payments.new  →  {"payment_id": "…", "ordering": {"key": "acc-42", "seq": 7}
 ```bash
 make install     # uv sync
 make fmt         # ruff: исправления и форматирование
-make lint        # ruff, mypy --strict, import-linter, проверка комментариев
+make lint        # ruff, mypy --strict, import-linter
 make test        # unit-тесты, инфраструктура не нужна
 make infra       # только postgres и rabbitmq с опубликованными портами
 make test-int    # применяет миграции и запускает интеграционные тесты

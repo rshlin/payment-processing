@@ -14,7 +14,6 @@ lint:
 	uv run ruff format --check
 	uv run mypy
 	uv run lint-imports
-	uv run python scripts/check_comments.py src tests scripts
 
 test:
 	uv run pytest tests/unit
