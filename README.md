@@ -6,15 +6,19 @@
 
 ## Архитектура
 
-```
-entrypoints      api | relay | consumer       сборка зависимостей, единственное место, где всё связывается
-    │
-api              FastAPI: generated/ из openapi.yaml + handlers, auth, app  ┐ не импортируют друг друга
-infrastructure   SQLAlchemy, FastStream, httpx, Settings                    ┘
-    │
-application      use cases и порты: CreatePayment, GetPayment, ProcessPayment
-    │
-domain           Payment, Money, статусы (только stdlib)
+```mermaid
+flowchart TD
+    E["<b>entrypoints</b><br/>api | relay | consumer<br/>сборка зависимостей, единственное место,<br/>где всё связывается"]
+    subgraph L ["не импортируют друг друга"]
+        direction LR
+        A["<b>api</b><br/>FastAPI: generated/ из openapi.yaml<br/>+ handlers, auth, app"]
+        I["<b>infrastructure</b><br/>SQLAlchemy, FastStream,<br/>httpx, Settings"]
+    end
+    P["<b>application</b><br/>use cases и порты:<br/>CreatePayment, GetPayment, ProcessPayment"]
+    D["<b>domain</b><br/>Payment, Money, статусы<br/>(только stdlib)"]
+    E --> L
+    L --> P
+    P --> D
 ```
 
 Направление зависимостей проверяет `import-linter` (`make lint`). `domain` и `application` не знают про Settings и фреймворки.
@@ -56,14 +60,16 @@ sequenceDiagram
 
 Прямой exchange `payments`, все очереди durable. Всего `MAX_ATTEMPTS=3` попытки, между ними задержки 1 с и 2 с (`RETRY_BASE_DELAY * 2^(n-1)`), далее `payments.dlq`:
 
-```
-relay ─▶ payments.new ─▶ consumer
-              ▲             │ исключение на попытке n  (заголовок x-attempt = n+1)
-              │             ├─ n=1 ─▶ payments.retry.1 (TTL 1 с) ┐
-              │             ├─ n=2 ─▶ payments.retry.2 (TTL 2 с) ┤ по истечении TTL dead-letter
-              └─────────────┘                                    ┘ возвращает сообщение в payments.new
-                            └─ n=3 ─▶ payments.dlq
-payments.new ── reject консьюмером ──▶ payments.dlq   (страховка: DLX очереди)
+```mermaid
+flowchart LR
+    R[relay] --> N["payments.new"]
+    N --> C["consumer<br/>исключение на попытке n<br/>(x-attempt = n+1)"]
+    C -- "n=1" --> R1["payments.retry.1<br/>(TTL 1 с)"]
+    C -- "n=2" --> R2["payments.retry.2<br/>(TTL 2 с)"]
+    C -- "n=3" --> DLQ["payments.dlq"]
+    R1 -- "по истечении TTL<br/>dead-letter" --> N
+    R2 -- "по истечении TTL<br/>dead-letter" --> N
+    N -. "reject консьюмером<br/>(страховка: DLX очереди)" .-> DLQ
 ```
 
 ## Гарантии
