@@ -5,6 +5,7 @@ from typing import Any
 import yaml
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from starlette.types import Lifespan
 
 from payments.api.auth import ApiKeyMiddleware
 from payments.api.generated.routes import PaymentsApi, build_router
@@ -19,9 +20,11 @@ def _error_handler(status_code: int) -> Callable[[Request, Exception], Awaitable
     return handle
 
 
-def create_app(handlers: PaymentsApi, api_key: str) -> FastAPI:
+def create_app(
+    handlers: PaymentsApi, api_key: str, lifespan: Lifespan[FastAPI] | None = None
+) -> FastAPI:
     spec: dict[str, Any] = yaml.safe_load((files("payments.api") / "openapi.yaml").read_text())
-    app = FastAPI(title="Payment Processing API")
+    app = FastAPI(title="Payment Processing API", lifespan=lifespan)
     app.openapi = lambda: spec  # type: ignore[method-assign]
     router = build_router(handlers, StrictJsonRoute)
     app.include_router(router)

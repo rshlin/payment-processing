@@ -2,9 +2,6 @@ import asyncio
 import logging
 import signal
 
-from faststream.rabbit import RabbitBroker
-from sqlalchemy.ext.asyncio import AsyncEngine
-
 from payments.infrastructure.config import Settings
 from payments.infrastructure.db.engine import make_engine, make_session_factory
 from payments.infrastructure.messaging.broker import make_broker
@@ -22,25 +19,19 @@ async def main() -> None:
     broker = make_broker(settings.rabbitmq_url)
     engine = make_engine(settings.database_url)
     try:
-        await _run(settings, broker, engine, stop)
+        async with broker:
+            await declare_topology(broker, settings.max_attempts, settings.retry_base_delay)
+            relay = OutboxRelay(
+                make_session_factory(engine),
+                broker,
+                settings.outbox_batch_size,
+                settings.outbox_poll_interval,
+                settings.outbox_publish_timeout,
+                settings.outbox_retention,
+            )
+            await relay.run(stop)
     finally:
         await engine.dispose()
-
-
-async def _run(
-    settings: Settings, broker: RabbitBroker, engine: AsyncEngine, stop: asyncio.Event
-) -> None:
-    async with broker:
-        await declare_topology(broker, settings.max_attempts, settings.retry_base_delay)
-        relay = OutboxRelay(
-            make_session_factory(engine),
-            broker,
-            settings.outbox_batch_size,
-            settings.outbox_poll_interval,
-            settings.outbox_publish_timeout,
-            settings.outbox_retention,
-        )
-        await relay.run(stop)
 
 
 if __name__ == "__main__":

@@ -25,16 +25,12 @@ def app() -> FastAPI:
     handlers = PaymentHandlers(
         CreatePayment(repository, partial(datetime.now, UTC)), GetPayment(repository)
     )
-    api = create_app(handlers, settings.api_key.get_secret_value())
-    router_lifespan = api.router.lifespan_context
 
     @asynccontextmanager
-    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         try:
-            async with router_lifespan(app):
-                yield
+            yield
         finally:
             await engine.dispose()
 
-    api.router.lifespan_context = lifespan
-    return api
+    return create_app(handlers, settings.api_key.get_secret_value(), lifespan)

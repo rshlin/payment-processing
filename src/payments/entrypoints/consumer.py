@@ -1,5 +1,7 @@
 import asyncio
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from functools import partial
 
@@ -37,11 +39,15 @@ def app() -> FastStream:
         await broker.connect()
         await declare_topology(broker, settings.max_attempts, settings.retry_base_delay)
 
-    async def release() -> None:
-        await http.aclose()
-        await engine.dispose()
+    @asynccontextmanager
+    async def lifespan() -> AsyncIterator[None]:
+        try:
+            yield
+        finally:
+            await http.aclose()
+            await engine.dispose()
 
-    return FastStream(broker, on_startup=[declare], after_shutdown=[release])
+    return FastStream(broker, lifespan=lifespan, on_startup=[declare])
 
 
 if __name__ == "__main__":
