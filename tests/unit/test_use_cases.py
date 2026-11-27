@@ -14,7 +14,14 @@ from payments.application.use_cases import (
     ProcessPayment,
 )
 from payments.domain import Currency, Payment, PaymentCreated, PaymentStatus
-from tests.fakes import NOW, FakeGateway, FakeNotifier, InMemoryUnitOfWork, fixed_clock
+from tests.fakes import (
+    NOW,
+    FakeGateway,
+    FakeNotifier,
+    InMemoryStore,
+    InMemoryUnitOfWork,
+    fixed_clock,
+)
 
 COMMAND = CreatePaymentCommand(
     idempotency_key="key-1",
@@ -27,18 +34,23 @@ COMMAND = CreatePaymentCommand(
 
 
 @pytest.fixture
-def payments() -> dict[UUID, Payment]:
-    return {}
+def store() -> InMemoryStore:
+    return InMemoryStore()
 
 
 @pytest.fixture
-def outbox() -> list[PaymentCreated]:
-    return []
+def payments(store: InMemoryStore) -> dict[UUID, Payment]:
+    return store.payments
 
 
 @pytest.fixture
-def uow(payments: dict[UUID, Payment], outbox: list[PaymentCreated]) -> UnitOfWorkFactory:
-    return partial(InMemoryUnitOfWork, payments, outbox, {})
+def outbox(store: InMemoryStore) -> list[PaymentCreated]:
+    return store.outbox
+
+
+@pytest.fixture
+def uow(store: InMemoryStore) -> UnitOfWorkFactory:
+    return partial(InMemoryUnitOfWork, store)
 
 
 @pytest.fixture

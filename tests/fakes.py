@@ -1,5 +1,5 @@
 from copy import deepcopy
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Self
@@ -28,51 +28,48 @@ def _snapshot(payment: Payment) -> Payment:
     return replace(payment, metadata=deepcopy(payment.metadata), _events=[])
 
 
-Keys = dict[str, tuple[UUID, str]]
+@dataclass
+class InMemoryStore:
+    payments: dict[UUID, Payment] = field(default_factory=dict)
+    keys: dict[str, tuple[UUID, str]] = field(default_factory=dict)
+    outbox: list[PaymentCreated] = field(default_factory=list)
 
 
 class InMemoryPaymentRepository:
     def __init__(
-        self,
-        committed: dict[UUID, Payment],
-        staged: dict[UUID, Payment],
-        touched: list[Payment],
-        committed_keys: Keys,
-        staged_keys: Keys,
+        self, committed: InMemoryStore, staged: InMemoryStore, touched: list[Payment]
     ) -> None:
         self._committed = committed
         self._staged = staged
         self._touched = touched
-        self._committed_keys = committed_keys
-        self._staged_keys = staged_keys
 
-    def _visible(self) -> dict[UUID, Payment]:
-        return self._committed | self._staged
+    def _payments(self) -> dict[UUID, Payment]:
+        return self._committed.payments | self._staged.payments
 
     async def add(self, payment: Payment, *, idempotency_key: str, request_hash: str) -> bool:
-        if idempotency_key in self._committed_keys | self._staged_keys:
+        if idempotency_key in self._committed.keys | self._staged.keys:
             return False
-        self._staged[payment.id] = _snapshot(payment)
-        self._staged_keys[idempotency_key] = (payment.id, request_hash)
+        self._staged.payments[payment.id] = _snapshot(payment)
+        self._staged.keys[idempotency_key] = (payment.id, request_hash)
         self._touched.append(payment)
         return True
 
     async def get(self, payment_id: UUID) -> Payment | None:
-        stored = self._visible().get(payment_id)
+        stored = self._payments().get(payment_id)
         return None if stored is None else _snapshot(stored)
 
     async def get_by_idempotency_key(self, key: str) -> tuple[Payment, str] | None:
-        found = (self._committed_keys | self._staged_keys).get(key)
+        found = (self._committed.keys | self._staged.keys).get(key)
         if found is None:
             return None
         payment_id, request_hash = found
-        return _snapshot(self._visible()[payment_id]), request_hash
+        return _snapshot(self._payments()[payment_id]), request_hash
 
     async def save_outcome(self, payment: Payment) -> bool:
-        stored = self._visible().get(payment.id)
+        stored = self._payments().get(payment.id)
         if stored is None or stored.status is not PaymentStatus.PENDING:
             return False
-        self._staged[payment.id] = replace(
+        self._staged.payments[payment.id] = replace(
             stored, status=payment.status, processed_at=payment.processed_at
         )
         self._touched.append(payment)
@@ -80,18 +77,11 @@ class InMemoryPaymentRepository:
 
 
 class InMemoryUnitOfWork:
-    def __init__(
-        self, payments: dict[UUID, Payment], outbox: list[PaymentCreated], keys: Keys
-    ) -> None:
-        self._committed = payments
-        self._outbox = outbox
-        self._keys = keys
-        self._staged: dict[UUID, Payment] = {}
-        self._staged_keys: Keys = {}
+    def __init__(self, store: InMemoryStore) -> None:
+        self._store = store
+        self._staged = InMemoryStore()
         self._touched: list[Payment] = []
-        self.payments = InMemoryPaymentRepository(
-            payments, self._staged, self._touched, keys, self._staged_keys
-        )
+        self.payments = InMemoryPaymentRepository(store, self._staged, self._touched)
 
     async def __aenter__(self) -> Self:
         return self
@@ -100,14 +90,14 @@ class InMemoryUnitOfWork:
         self._discard()
 
     async def commit(self) -> None:
-        self._committed.update(self._staged)
-        self._keys.update(self._staged_keys)
-        self._outbox.extend(event for p in self._touched for event in p.pull_events())
+        self._store.payments.update(self._staged.payments)
+        self._store.keys.update(self._staged.keys)
+        self._store.outbox.extend(event for p in self._touched for event in p.pull_events())
         self._discard()
 
     def _discard(self) -> None:
-        self._staged.clear()
-        self._staged_keys.clear()
+        self._staged.payments.clear()
+        self._staged.keys.clear()
         self._touched.clear()
 
 
