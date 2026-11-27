@@ -101,35 +101,19 @@ Webhook — `POST webhook_url` с телом `{"payment_id", "status", "amount",
 | `GATEWAY_SUCCESS_RATE`  | `0.9`        | доля успешных платежей, от 0 до 1                         |
 | `WEBHOOK_TIMEOUT`       | `5.0`        | таймаут запроса webhook, с                                |
 
-Порты на хосте (переопределяются переменными окружения): `API_PORT=8000`, `POSTGRES_PORT=55432`, `RABBITMQ_PORT=5672`, `RABBITMQ_MGMT_PORT=15672`, `WIREMOCK_PORT=8080` (e2e).
+Порты на хосте (переопределяются переменными окружения): `API_PORT=8000`, `POSTGRES_PORT=55432`, `RABBITMQ_PORT=5672`, `RABBITMQ_MGMT_PORT=15672`, `WIREMOCK_PORT=8080`.
 
 ## Быстрый старт
 
 Нужен Docker (проект проверялся на OrbStack) и [uv](https://docs.astral.sh/uv/) для разработки.
 
 ```bash
-make up      # собирает образ и поднимает postgres, rabbitmq, migrate, api, relay, consumer
+make up      # собирает образ и поднимает postgres, rabbitmq, migrate, api, relay, consumer и wiremock
 ```
 
 API: `http://localhost:8000`, ключ по умолчанию `dev-secret`. RabbitMQ Management: `http://localhost:15672` (`guest` / `guest`).
 
-`webhook_url` должен быть доступен из контейнера `consumer`. Для проверки поднимите приёмник на хосте (в отдельном терминале), контейнеры видят хост как `host.docker.internal`:
-
-```bash
-python3 - <<'EOF'
-import http.server
-
-
-class Hook(http.server.BaseHTTPRequestHandler):
-    def do_POST(self):
-        print(self.rfile.read(int(self.headers["Content-Length"])).decode(), flush=True)
-        self.send_response(200)
-        self.end_headers()
-
-
-http.server.HTTPServer(("", 9000), Hook).serve_forever()
-EOF
-```
+`make up` поднимает и WireMock как приёмник webhook (`http://localhost:8080`, из контейнеров — `http://wiremock:8080`): `/hooks/ok` отвечает 200, `/hooks/flaky` — двумя сбоями и успехом, `/hooks/down` — всегда 500 (маппинги в `e2e/wiremock`). Полученные webhook видны в `curl -s localhost:8080/__admin/requests`.
 
 ### Создать платёж
 
@@ -138,7 +122,7 @@ curl -sS -i -X POST http://localhost:8000/api/v1/payments \
   -H 'X-API-Key: dev-secret' \
   -H 'Idempotency-Key: order-1001' \
   -H 'Content-Type: application/json' \
-  -d '{"amount": "100.50", "currency": "RUB", "description": "Order #1001", "metadata": {"order_id": "1001"}, "webhook_url": "http://host.docker.internal:9000/hook"}'
+  -d '{"amount": "100.50", "currency": "RUB", "description": "Order #1001", "metadata": {"order_id": "1001"}, "webhook_url": "http://wiremock:8080/hooks/ok"}'
 ```
 
 ```
@@ -166,10 +150,10 @@ curl -sS http://localhost:8000/api/v1/payments/<payment_id> -H 'X-API-Key: dev-s
 Через несколько секунд (задержка шлюза 2–5 с) статус станет финальным:
 
 ```json
-{"payment_id":"3f433fc9-8045-43bf-8d9b-fb394e06fd65","amount":"100.50","currency":"RUB","description":"Order #1001","metadata":{"order_id":"1001"},"status":"succeeded","webhook_url":"http://host.docker.internal:9000/hook","created_at":"2026-11-26T15:31:15.649750Z","processed_at":"2026-11-26T15:31:20.192075Z"}
+{"payment_id":"3f433fc9-8045-43bf-8d9b-fb394e06fd65","amount":"100.50","currency":"RUB","description":"Order #1001","metadata":{"order_id":"1001"},"status":"succeeded","webhook_url":"http://wiremock:8080/hooks/ok","created_at":"2026-11-26T15:31:15.649750Z","processed_at":"2026-11-26T15:31:20.192075Z"}
 ```
 
-Приёмник при этом напечатает webhook:
+WireMock при этом получит webhook (тело запроса в `__admin/requests`):
 
 ```json
 {"payment_id": "3f433fc9-8045-43bf-8d9b-fb394e06fd65", "status": "succeeded", "amount": "100.50", "currency": "RUB", "processed_at": "2026-11-26T15:31:20.192075+00:00"}
@@ -188,7 +172,7 @@ curl -sS http://localhost:8000/api/v1/payments/<payment_id> -H 'X-API-Key: dev-s
 
 ### Недоступный webhook и DLQ
 
-Платёж с `webhook_url`, на который никто не отвечает (`http://host.docker.internal:9999/hook`), получит финальный статус, а сообщение через ~10 секунд окажется в `payments.dlq`:
+Платёж с `webhook_url`, который всегда отвечает ошибкой (`http://wiremock:8080/hooks/down`), получит финальный статус, а сообщение через ~10 секунд окажется в `payments.dlq`:
 
 ```bash
 docker compose exec rabbitmq rabbitmqctl list_queues -q name messages
