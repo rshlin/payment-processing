@@ -2,6 +2,7 @@ from collections.abc import AsyncIterator
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
+import httpx
 import pytest
 from aio_pika.abc import FieldValue
 from faststream.rabbit import RabbitBroker, RabbitMessage, TestRabbitBroker
@@ -77,3 +78,13 @@ async def test_success_republishes_nothing(harness: Harness) -> None:
 
     harness.process.assert_awaited_once()
     assert harness.republished == []
+
+
+async def test_permanent_error_goes_to_dlq_without_retry(harness: Harness) -> None:
+    request = httpx.Request("POST", "http://hook")
+    response = httpx.Response(404, request=request)
+    harness.process.side_effect = httpx.HTTPStatusError("nf", request=request, response=response)
+    await harness.deliver(str(uuid4()), {})
+
+    ((queue, _),) = harness.republished
+    assert queue == DLQ
