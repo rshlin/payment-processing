@@ -39,10 +39,15 @@ async def _create(
 
 
 @pytest.mark.parametrize("headers", [{}, {"X-API-Key": "wrong"}])
-async def test_missing_or_wrong_key_is_401(
-    client: httpx.AsyncClient, headers: dict[str, str]
+@pytest.mark.parametrize("body", ['{"amount": "1"}', "{"])
+async def test_missing_or_wrong_key_is_401_before_body_parsing(
+    client: httpx.AsyncClient, headers: dict[str, str], body: str
 ) -> None:
-    response = await client.get(f"/api/v1/payments/{uuid4()}", headers=headers)
+    response = await client.post(
+        "/api/v1/payments",
+        content=body,
+        headers={**headers, "Idempotency-Key": "k", "Content-Type": "application/json"},
+    )
 
     assert response.status_code == 401
     assert response.json() == {"detail": "Invalid API key"}
