@@ -20,7 +20,7 @@ from payments.infrastructure.webhook import HttpWebhookNotifier
 def app() -> FastStream:
     settings = Settings()
     logging.basicConfig(level=settings.log_level)
-    broker = make_broker(settings.rabbitmq_url)
+    broker = make_broker(settings.rabbitmq_url, settings.consumer_prefetch)
     http = httpx.AsyncClient(timeout=settings.webhook_timeout)
     process = ProcessPayment(
         partial(SqlUnitOfWork, make_session_factory(settings.database_url)),

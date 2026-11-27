@@ -124,6 +124,7 @@ payments.new  →  {"payment_id": "…", "ordering": {"key": "acc-42", "seq": 7}
 | `OUTBOX_BATCH_SIZE`     | `100`        | строк outbox за один проход relay                         |
 | `MAX_ATTEMPTS`          | `3`          | всего попыток обработки, затем `payments.dlq` (минимум 1) |
 | `RETRY_BASE_DELAY`      | `1.0`        | задержка `payments.retry.n` = `base * 2^(n-1)`, с         |
+| `CONSUMER_PREFETCH`     | `10`         | сколько сообщений consumer обрабатывает одновременно (минимум 1) |
 | `GATEWAY_MIN_DELAY`     | `2.0`        | нижняя граница задержки эмулятора шлюза, с                |
 | `GATEWAY_MAX_DELAY`     | `5.0`        | верхняя граница, с                                        |
 | `GATEWAY_SUCCESS_RATE`  | `0.9`        | доля успешных платежей, от 0 до 1                         |
