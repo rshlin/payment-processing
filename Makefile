@@ -1,7 +1,6 @@
 .PHONY: install fmt lint test infra test-int migrate gen check-gen up down e2e
 
-COMPOSE = docker compose -f docker-compose.yml -f docker-compose.hooks.yml
-E2E = $(COMPOSE) -f docker-compose.e2e.yml
+E2E = docker compose -f docker-compose.yml -f docker-compose.e2e.yml
 
 install:
 	uv sync
@@ -39,10 +38,10 @@ check-gen:
 	$(MAKE) gen && git diff --exit-code -- src/payments/api/generated
 
 up:
-	$(COMPOSE) up -d --build --wait
+	docker compose up -d --build --wait
 
 down:
-	$(COMPOSE) down -v --remove-orphans
+	docker compose down -v --remove-orphans
 
 e2e:
 	$(E2E) up -d --build --wait

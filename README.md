@@ -79,6 +79,7 @@ flowchart LR
 - **Relay.** `FOR UPDATE SKIP LOCKED` позволяет запускать несколько relay параллельно. Строка помечается `published_at` только после подтверждения брокера, так что при падении между публикацией и коммитом сообщение уйдёт повторно. Пачка публикуется разом, подтверждения ждутся вместе; `published_at` получают только подтверждённые строки, остальные уйдут в следующем цикле.
 - **At-least-once.** Публикация в очередь и webhook доставляются минимум один раз, возможны дубликаты. Получатель webhook обязан дедуплицировать по `payment_id`.
 - **Идемпотентность consumer.** Шлюз вызывается только для платежа в статусе `pending`, итог пишется условным `UPDATE ... WHERE status = 'pending'`. При повторной доставке сообщения платёж с финальным статусом не списывается заново, статус не меняется, webhook отправляется ещё раз.
+- **Сбой между шлюзом и коммитом.** Если процесс падает после вызова шлюза, но до коммита статуса, повторная доставка вызовет шлюз снова. `payment_id` — ключ идемпотентности для шлюза, он обязан дедуплицировать по нему (эмулятор не дедуплицирует).
 - **Недоступный webhook.** Статус платежа остаётся финальным; после ровно `MAX_ATTEMPTS` попыток сообщение попадает в `payments.dlq`.
 
 Webhook — `POST webhook_url` с телом `{"payment_id", "status", "amount", "currency", "processed_at"}`; успехом считается ответ `2xx` за `WEBHOOK_TIMEOUT`.
@@ -143,7 +144,7 @@ make up      # собирает образ и поднимает postgres, rabbi
 
 API: `http://localhost:8000`, ключ по умолчанию `dev-secret`. RabbitMQ Management: `http://localhost:15672` (`guest` / `guest`).
 
-`make up` поднимает и WireMock как приёмник webhook (`http://localhost:18080`, из контейнеров — `http://wiremock:8080`): `/hooks/ok` отвечает 200, `/hooks/flaky` — двумя сбоями и успехом, `/hooks/down` — всегда 500 (маппинги в `e2e/wiremock`). Полученные webhook видны в `curl -s localhost:18080/__admin/requests`.
+Стек (в том числе обычный `docker compose up`) поднимает и WireMock как приёмник webhook (`http://localhost:18080`, из контейнеров — `http://wiremock:8080`): `/hooks/ok` отвечает 200, `/hooks/flaky` — двумя сбоями и успехом, `/hooks/down` — всегда 500 (маппинги в `e2e/wiremock`). Полученные webhook видны в `curl -s localhost:18080/__admin/requests`.
 
 ### Создать платёж
 
@@ -209,6 +210,7 @@ docker compose exec rabbitmq rabbitmqctl list_queues -q name messages
 ```
 
 ```
+name	messages
 payments.dlq	1
 payments.new	0
 payments.retry.1	0
