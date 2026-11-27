@@ -45,7 +45,7 @@ Clock = Callable[[], datetime]
 
 
 class PaymentGateway(Protocol):
-    async def charge(self, payment: Payment) -> bool: ...
+    async def charge(self, payment: Payment, ordering: Ordering | None) -> bool: ...
 
 
 class WebhookNotifier(Protocol):

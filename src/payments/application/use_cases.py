@@ -8,6 +8,7 @@ from uuid import UUID
 from payments.application.errors import IdempotencyConflictError, PaymentNotFoundError
 from payments.application.ports import (
     Clock,
+    Ordering,
     PaymentGateway,
     UnitOfWorkFactory,
     WebhookNotifier,
@@ -90,15 +91,15 @@ class ProcessPayment:
     notifier: WebhookNotifier
     clock: Clock
 
-    async def __call__(self, payment_id: UUID) -> None:
+    async def __call__(self, payment_id: UUID, ordering: Ordering | None) -> None:
         payment = await _load(self.uow, payment_id)
         if payment.status is PaymentStatus.PENDING:
-            payment = await self._settle(payment)
+            payment = await self._settle(payment, ordering)
         await self.notifier.notify(payment)
 
-    async def _settle(self, payment: Payment) -> Payment:
+    async def _settle(self, payment: Payment, ordering: Ordering | None) -> Payment:
         # The gateway is called outside any unit so no transaction is held meanwhile.
-        payment.complete(succeeded=await self.gateway.charge(payment), now=self.clock())
+        payment.complete(succeeded=await self.gateway.charge(payment, ordering), now=self.clock())
         async with self.uow() as unit:
             if await unit.payments.save_outcome(payment):
                 await unit.commit()

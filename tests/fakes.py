@@ -5,6 +5,7 @@ from decimal import Decimal
 from typing import Self
 from uuid import UUID
 
+from payments.application.ports import Ordering
 from payments.domain import Currency, Money, Payment, PaymentCreated, PaymentStatus
 
 NOW = datetime(2026, 11, 26, 12, 0, tzinfo=UTC)
@@ -105,9 +106,11 @@ class FakeGateway:
     def __init__(self, succeed: bool = True) -> None:
         self.succeed = succeed
         self.calls = 0
+        self.ordering: Ordering | None = None
 
-    async def charge(self, payment: Payment) -> bool:  # noqa: ARG002
+    async def charge(self, payment: Payment, ordering: Ordering | None) -> bool:  # noqa: ARG002
         self.calls += 1
+        self.ordering = ordering
         return self.succeed
 
 

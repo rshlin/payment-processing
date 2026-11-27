@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from payments.application.errors import IdempotencyConflictError, PaymentNotFoundError
-from payments.application.ports import UnitOfWorkFactory
+from payments.application.ports import Ordering, UnitOfWorkFactory
 from payments.application.use_cases import (
     CreatePayment,
     CreatePaymentCommand,
@@ -110,11 +110,24 @@ async def test_process_pending_charges_saves_and_notifies(
     notifier = FakeNotifier()
     payment = await create(COMMAND)
 
-    await ProcessPayment(uow, FakeGateway(succeed), notifier, fixed_clock)(payment.id)
+    await ProcessPayment(uow, FakeGateway(succeed), notifier, fixed_clock)(payment.id, None)
 
     assert payments[payment.id].status is expected
     assert payments[payment.id].processed_at == NOW
     assert notifier.sent[-1].status is expected
+
+
+async def test_process_passes_ordering_to_gateway(
+    create: CreatePayment, uow: UnitOfWorkFactory
+) -> None:
+    gateway = FakeGateway()
+    payment = await create(COMMAND)
+
+    await ProcessPayment(uow, gateway, FakeNotifier(), fixed_clock)(
+        payment.id, Ordering("acc-1", 3)
+    )
+
+    assert gateway.ordering == Ordering("acc-1", 3)
 
 
 async def test_process_final_payment_skips_gateway_and_renotifies(
@@ -125,8 +138,8 @@ async def test_process_final_payment_skips_gateway_and_renotifies(
     process = ProcessPayment(uow, gateway, notifier, fixed_clock)
     payment = await create(COMMAND)
 
-    await process(payment.id)
-    await process(payment.id)
+    await process(payment.id, None)
+    await process(payment.id, None)
 
     assert gateway.calls == 1
     assert len(notifier.sent) == 2
@@ -139,6 +152,6 @@ async def test_notify_failure_propagates_after_status_saved(
     payment = await create(COMMAND)
 
     with pytest.raises(ConnectionError):
-        await ProcessPayment(uow, FakeGateway(), notifier, fixed_clock)(payment.id)
+        await ProcessPayment(uow, FakeGateway(), notifier, fixed_clock)(payment.id, None)
 
     assert payments[payment.id].status is PaymentStatus.SUCCEEDED

@@ -20,11 +20,11 @@ def register_subscriber(broker: RabbitBroker, process: ProcessPayment, max_attem
     async def handle(body: PaymentMessage, message: RabbitMessage) -> None:
         attempt = int(message.headers.get(ATTEMPT_HEADER, 1))
         try:
-            await process(body.payment_id)
+            await process(body.payment_id, body.ordering)
         except Exception:
             logger.exception("payment %s failed on attempt %d", body.payment_id, attempt)
             await broker.publish(
-                body.model_dump(mode="json"),
+                body.model_dump(mode="json", exclude_none=True),
                 exchange=EXCHANGE,
                 routing_key=next_route(attempt, max_attempts),
                 headers={ATTEMPT_HEADER: attempt + 1},
