@@ -279,6 +279,23 @@
       }
     },
     {
+      "name": "200 retry queues have exponential delays",
+      "event": [
+        {
+          "listen": "test",
+          "script": {"exec": [
+            "const ttl = Object.fromEntries(pm.response.json().map((q) => [q.name, q.arguments['x-message-ttl']]));",
+            "pm.test('retry delays are 1s then 2s', () => pm.expect([ttl['payments.retry.1'], ttl['payments.retry.2']]).to.eql([1000, 2000]));"
+          ]}
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "auth": {"type": "basic", "basic": [{"key": "username", "value": "guest"}, {"key": "password", "value": "guest"}]},
+        "url": "{{rabbit}}/api/queues/%2F?columns=name,arguments"
+      }
+    },
+    {
       "name": "wait until payment is final",
       "request": {
         "method": "GET",
