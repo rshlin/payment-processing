@@ -23,7 +23,7 @@ from payments.infrastructure.messaging.topology import (
 
 logger = logging.getLogger(__name__)
 
-RETRYABLE_CLIENT_ERRORS = {HTTPStatus.REQUEST_TIMEOUT, HTTPStatus.TOO_MANY_REQUESTS}
+_RETRYABLE_CLIENT_ERRORS = {HTTPStatus.REQUEST_TIMEOUT, HTTPStatus.TOO_MANY_REQUESTS}
 
 
 def _is_permanent(exc: Exception) -> bool:
@@ -31,7 +31,7 @@ def _is_permanent(exc: Exception) -> bool:
         return True
     if isinstance(exc, httpx.HTTPStatusError):
         response = exc.response
-        return response.is_client_error and response.status_code not in RETRYABLE_CLIENT_ERRORS
+        return response.is_client_error and response.status_code not in _RETRYABLE_CLIENT_ERRORS
     return False
 
 
